@@ -1,9 +1,11 @@
 package com.truwrk.efoy.data
 
 import android.content.Context
-import androidx.room.Database
-import androidx.room.Room
-import androidx.room.RoomDatabase
+import androidx.room3.Database
+import androidx.room3.Room
+import androidx.room3.RoomDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.Dispatchers
 
 @Database(entities = [Transaction::class], version = 1)
 abstract class AppDatabase : RoomDatabase() {
@@ -15,11 +17,15 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "efoy_database"
-                ).build()
+                val appContext = context.applicationContext
+                val dbFile = appContext.getDatabasePath("efoy_database_v3.db")
+                val instance = Room.databaseBuilder<AppDatabase>(
+                    context = appContext,
+                    name = dbFile.absolutePath
+                )
+                .setDriver(BundledSQLiteDriver())
+                .setQueryCoroutineContext(Dispatchers.IO)
+                .build()
                 INSTANCE = instance
                 instance
             }
