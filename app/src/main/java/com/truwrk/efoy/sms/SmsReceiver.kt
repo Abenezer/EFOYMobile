@@ -15,6 +15,7 @@ class SmsReceiver : BroadcastReceiver() {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun onReceive(context: Context, intent: Intent) {
+        Log.d("SmsReceiver", "onReceive: Intent received with action ${intent.action}")
         if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
             val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
             for (sms in messages) {
@@ -22,10 +23,15 @@ class SmsReceiver : BroadcastReceiver() {
                 val sender = sms.displayOriginatingAddress ?: "Unknown"
 
                 if (SmsParser.isBankSms(messageBody)) {
+                    Log.d("SmsReceiver", "TRANSACTION DETECTED: Bank message received from $sender")
                     val amount = SmsParser.extractAmount(messageBody)
                     if (amount != null) {
                         saveTransaction(context, sender, amount, messageBody)
+                    } else {
+                        Log.d("SmsReceiver", "Bank message detected but amount not found: $messageBody")
                     }
+                } else {
+                    Log.d("SmsReceiver", "Ignored non-bank message from $sender")
                 }
             }
         }
@@ -44,9 +50,14 @@ class SmsReceiver : BroadcastReceiver() {
                     rawMessage = rawMessage
                 )
                 dbHelper.insertTransaction(transaction)
-                Log.d("SmsReceiver", "Saved transaction: $amount ETB from $sender")
+                Log.d("SmsReceiver", "SUCCESS: Saved transaction of $amount ETB from $sender")
+                
+                // Notify UI to refresh
+                val refreshIntent = Intent("com.truwrk.efoy.TRANSACTION_RECEIVED")
+                context.sendBroadcast(refreshIntent)
+                
             } catch (e: Exception) {
-                Log.e("SmsReceiver", "Error saving transaction", e)
+                Log.e("SmsReceiver", "ERROR: Failed to save transaction", e)
             } finally {
                 pendingResult.finish()
             }
