@@ -18,21 +18,25 @@ class SmsReceiver : BroadcastReceiver() {
         Log.d("SmsReceiver", "onReceive: Intent received with action ${intent.action}")
         if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
             val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
-            for (sms in messages) {
-                val messageBody = sms.messageBody
-                val sender = sms.displayOriginatingAddress ?: "Unknown"
+            if (messages.isEmpty()) return
 
-                if (SmsParser.isBankSms(messageBody)) {
-                    Log.d("SmsReceiver", "TRANSACTION DETECTED: Bank message received from $sender")
-                    val amount = SmsParser.extractAmount(messageBody)
-                    if (amount != null) {
-                        saveTransaction(context, sender, amount, messageBody)
-                    } else {
-                        Log.d("SmsReceiver", "Bank message detected but amount not found: $messageBody")
-                    }
+            val fullMessage = StringBuilder()
+            for (sms in messages) {
+                fullMessage.append(sms.displayMessageBody)
+            }
+            val messageBody = fullMessage.toString()
+            val sender = messages[0].displayOriginatingAddress ?: "Unknown"
+
+            if (SmsParser.isBankSms(messageBody)) {
+                Log.d("SmsReceiver", "TRANSACTION DETECTED: Bank message received from $sender")
+                val amount = SmsParser.extractAmount(messageBody)
+                if (amount != null) {
+                    saveTransaction(context.applicationContext, sender, amount, messageBody)
                 } else {
-                    Log.d("SmsReceiver", "Ignored non-bank message from $sender")
+                    Log.d("SmsReceiver", "Bank message detected but amount not found: $messageBody")
                 }
+            } else {
+                Log.d("SmsReceiver", "Ignored non-bank message from $sender")
             }
         }
     }
@@ -51,11 +55,12 @@ class SmsReceiver : BroadcastReceiver() {
                 )
                 dbHelper.insertTransaction(transaction)
                 Log.d("SmsReceiver", "SUCCESS: Saved transaction of $amount ETB from $sender")
-                
+
                 // Notify UI to refresh
-                val refreshIntent = Intent("com.truwrk.efoy.TRANSACTION_RECEIVED")
+                val refreshIntent = Intent("com.truwrk.efoy.TRANSACTION_RECEIVED").apply {
+                    setPackage(context.packageName)
+                }
                 context.sendBroadcast(refreshIntent)
-                
             } catch (e: Exception) {
                 Log.e("SmsReceiver", "ERROR: Failed to save transaction", e)
             } finally {

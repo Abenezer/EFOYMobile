@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -82,6 +83,7 @@ fun MainScreen() {
     fun refreshTransactions() {
         scope.launch(Dispatchers.IO) {
             val newList = dbHelper.getAllTransactions()
+            Log.d("MainActivity", "Refreshing transactions: found ${newList.size} items")
             withContext(Dispatchers.Main) {
                 transactions = newList
             }
@@ -96,6 +98,7 @@ fun MainScreen() {
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
+                Log.d("MainActivity", "Refresh broadcast received")
                 refreshTransactions()
             }
         }
