@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
-import com.truwrk.efoy.data.DbHelper
+import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.Transaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +45,7 @@ class SmsReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         scope.launch {
             try {
-                val dbHelper = DbHelper(context)
+                val database = AppDatabase.getDatabase(context)
                 val transaction = Transaction(
                     sender = sender,
                     amount = amount,
@@ -53,14 +53,9 @@ class SmsReceiver : BroadcastReceiver() {
                     timestamp = System.currentTimeMillis(),
                     rawMessage = rawMessage
                 )
-                dbHelper.insertTransaction(transaction)
+                database.transactionDao().insertTransaction(transaction)
                 Log.d("SmsReceiver", "SUCCESS: Saved transaction of $amount ETB from $sender")
-
-                // Notify UI to refresh
-                val refreshIntent = Intent("com.truwrk.efoy.TRANSACTION_RECEIVED").apply {
-                    setPackage(context.packageName)
-                }
-                context.sendBroadcast(refreshIntent)
+                // No need to send broadcast as Room Flow will notify observers
             } catch (e: Exception) {
                 Log.e("SmsReceiver", "ERROR: Failed to save transaction", e)
             } finally {

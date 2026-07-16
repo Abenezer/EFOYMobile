@@ -2,10 +2,6 @@ package com.truwrk.efoy
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -25,23 +21,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.truwrk.efoy.data.DbHelper
+import androidx.compose.runtime.collectAsState
+import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.Transaction
 import com.truwrk.efoy.ui.theme.EfoyTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,45 +68,11 @@ fun MainScreen() {
         hasSmsPermission = isGranted
     }
 
-    val dbHelper = remember { DbHelper(context) }
-    var transactions by remember { mutableStateOf(emptyList<Transaction>()) }
-    val scope = rememberCoroutineScope()
+    val database = remember { AppDatabase.getDatabase(context) }
+    val transactions by database.transactionDao().getAllTransactions()
+        .collectAsState(initial = emptyList())
 
-    fun refreshTransactions() {
-        scope.launch(Dispatchers.IO) {
-            val newList = dbHelper.getAllTransactions()
-            Log.d("MainActivity", "Refreshing transactions: found ${newList.size} items")
-            withContext(Dispatchers.Main) {
-                transactions = newList
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshTransactions()
-    }
-
-    // Register receiver to refresh UI when a new SMS is processed
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                Log.d("MainActivity", "Refresh broadcast received")
-                refreshTransactions()
-            }
-        }
-        val filter = IntentFilter("com.truwrk.efoy.TRANSACTION_RECEIVED")
-        
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        
-        onDispose {
-            context.unregisterReceiver(receiver)
-        }
-    }
+    // No need for BroadcastReceiver anymore as Room Flow handles updates
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding).padding(16.dp)) {
