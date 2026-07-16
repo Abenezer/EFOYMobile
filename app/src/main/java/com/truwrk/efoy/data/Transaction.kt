@@ -7,9 +7,17 @@ import androidx.room3.PrimaryKey
 data class Transaction(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
-    val sender: String,
     val amount: Double,
-    val currency: String,
+    val serviceFee: Double = 0.0,
+    val currency: String = "ETB",
+    val direction: String, // "IN" or "OUT"
+    val platform: String, // "CBE" or "TELEBIRR"
+    val transactionNumber: String? = null,
+    val balanceAfter: Double? = null,
+    val sourceAccount: String? = null,
+    val destinationAccount: String? = null,
+    val receiptUrl: String? = null,
+    val rawMessage: String,
     val timestamp: Long,
-    val rawMessage: String
+    val scrapedMerchantName: String? = null
 )

@@ -111,13 +111,36 @@ fun TransactionItem(transaction: Transaction) {
             .padding(vertical = 8.dp)
     ) {
         Text(
-            text = "${transaction.amount} ${transaction.currency}",
-            style = MaterialTheme.typography.titleLarge
+            text = "${if (transaction.direction == "OUT") "-" else "+"}${transaction.amount} ${transaction.currency}",
+            style = MaterialTheme.typography.titleLarge,
+            color = if (transaction.direction == "OUT") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "From: ${transaction.sender}",
-            style = MaterialTheme.typography.bodyMedium
+            text = "${transaction.platform} | ${transaction.direction}",
+            style = MaterialTheme.typography.bodySmall
         )
+        if (transaction.serviceFee > 0) {
+            Text(
+                text = "Fee: ${transaction.serviceFee} ${transaction.currency}",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        transaction.sourceAccount?.let {
+            if (it.isNotBlank()) {
+                Text(
+                    text = "From: $it",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        transaction.destinationAccount?.let {
+            if (it.isNotBlank()) {
+                Text(
+                    text = "To: $it",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
         Text(
             text = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
                 .format(Date(transaction.timestamp)),

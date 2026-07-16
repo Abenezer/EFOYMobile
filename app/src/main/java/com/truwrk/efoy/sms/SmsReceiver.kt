@@ -15,7 +15,6 @@ class SmsReceiver : BroadcastReceiver() {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun onReceive(context: Context, intent: Intent) {
-        Log.d("SmsReceiver", "onReceive: Intent received with action ${intent.action}")
         if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
             val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
             if (messages.isEmpty()) return
@@ -27,35 +26,39 @@ class SmsReceiver : BroadcastReceiver() {
             val messageBody = fullMessage.toString()
             val sender = messages[0].displayOriginatingAddress ?: "Unknown"
 
-            if (SmsParser.isBankSms(messageBody)) {
-                Log.d("SmsReceiver", "TRANSACTION DETECTED: Bank message received from $sender")
-                val amount = SmsParser.extractAmount(messageBody)
-                if (amount != null) {
-                    saveTransaction(context.applicationContext, sender, amount, messageBody)
-                } else {
-                    Log.d("SmsReceiver", "Bank message detected but amount not found: $messageBody")
-                }
+            Log.d("SmsReceiver", "Received SMS from $sender: $messageBody")
+
+            val parsedSms = SmsParser.parse(messageBody, sender)
+            if (parsedSms != null) {
+                Log.d("SmsReceiver", "TRANSACTION DETECTED: $parsedSms")
+                saveTransaction(context.applicationContext, parsedSms, messageBody)
             } else {
-                Log.d("SmsReceiver", "Ignored non-bank message from $sender")
+                Log.d("SmsReceiver", "Ignored non-transactional message or unknown sender: $sender")
             }
         }
     }
 
-    private fun saveTransaction(context: Context, sender: String, amount: Double, rawMessage: String) {
+    private fun saveTransaction(context: Context, parsedSms: ParsedSms, rawMessage: String) {
         val pendingResult = goAsync()
         scope.launch {
             try {
                 val database = AppDatabase.getDatabase(context)
                 val transaction = Transaction(
-                    sender = sender,
-                    amount = amount,
+                    amount = parsedSms.amount,
+                    serviceFee = parsedSms.serviceFee,
                     currency = "ETB",
-                    timestamp = System.currentTimeMillis(),
-                    rawMessage = rawMessage
+                    direction = parsedSms.direction,
+                    platform = parsedSms.platform,
+                    transactionNumber = parsedSms.transactionNumber,
+                    balanceAfter = parsedSms.balanceAfter,
+                    sourceAccount = parsedSms.sourceAccount,
+                    destinationAccount = parsedSms.destinationAccount,
+                    receiptUrl = parsedSms.receiptUrl,
+                    rawMessage = rawMessage,
+                    timestamp = System.currentTimeMillis()
                 )
                 database.transactionDao().insertTransaction(transaction)
-                Log.d("SmsReceiver", "SUCCESS: Saved transaction of $amount ETB from $sender")
-                // No need to send broadcast as Room Flow will notify observers
+                Log.d("SmsReceiver", "SUCCESS: Saved transaction ${parsedSms.transactionNumber}")
             } catch (e: Exception) {
                 Log.e("SmsReceiver", "ERROR: Failed to save transaction", e)
             } finally {

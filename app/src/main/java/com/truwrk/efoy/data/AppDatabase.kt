@@ -7,7 +7,7 @@ import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 
-@Database(entities = [Transaction::class], version = 1)
+@Database(entities = [Transaction::class, TransactionContext::class], version = 2)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
@@ -25,6 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
+                .fallbackToDestructiveMigration() // Simple for early development
                 .build()
                 INSTANCE = instance
                 instance
