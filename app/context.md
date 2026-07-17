@@ -58,7 +58,6 @@ Stage 3: Context (The Frictionless Logger)
 
 - **Functional Requirement:** An interactive Android Notification System that intercepts user attention within 10 seconds of the physical transaction occurring.
 - **Interactive Lock-Screen Triggers:** The app pushes an action-based notification directly to the notification shade with quick-tag category buttons (e.g., `🍔 Food`, `🚖 Transport`, `🛒 Shopping`, `💼 Business Supplies`).
-- **Voice-to-Text Input:** Right next to unlabelled transactions in the main app interface, a **one-tap microphone button** utilizes Android's native offline Speech-to-Text API. Busy merchants can dictate context (e.g., _"Paid for plastic packing bags"_) without using a keyboard.
 - **Auto-Labeling Memory:** A local memory table links specific scraped merchant names to historical categories. If a user previously tagged "Bole Grocery" as `Food`, all future incoming transactions from that entity are auto-labeled.
 
 ---

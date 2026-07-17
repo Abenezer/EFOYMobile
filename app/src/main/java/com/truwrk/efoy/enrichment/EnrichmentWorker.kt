@@ -77,6 +77,10 @@ class EnrichmentWorker(
                     
                     transactionDao.updateTransaction(updatedTransaction)
                     Log.d("EnrichmentWorker", "Enriched transaction $transactionId: reason=${enrichmentData.reason}")
+                    
+                    // Trigger notification for context capture
+                    com.truwrk.efoy.notification.NotificationHelper.showContextNotification(applicationContext, updatedTransaction)
+
                     Result.success()
                 } else {
                     Result.retry()

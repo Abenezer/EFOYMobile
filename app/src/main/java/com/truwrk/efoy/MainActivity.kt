@@ -98,19 +98,25 @@ fun MainScreen() {
             .onEach { Log.d("MainActivity", "Flow emitted ${it.size} transactions") }
     }.collectAsState(initial = emptyList())
 
-    var hasSmsPermission by remember {
+    var hasPermissions by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECEIVE_SMS
-            ) == PackageManager.PERMISSION_GRANTED
+            ) == PackageManager.PERMISSION_GRANTED &&
+            (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else true)
         )
     }
 
     val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        hasSmsPermission = isGranted
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        hasPermissions = permissions.values.all { it }
     }
 
     Scaffold(
@@ -125,9 +131,15 @@ fun MainScreen() {
         content = { innerPadding: PaddingValues ->
             MainContent(
                 innerPadding = innerPadding,
-                hasSmsPermission = hasSmsPermission,
+                hasPermissions = hasPermissions,
                 transactions = transactions,
-                onRequestPermission = { launcher.launch(Manifest.permission.RECEIVE_SMS) },
+                onRequestPermission = {
+                    val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    launcher.launch(permissions.toTypedArray())
+                },
                 onSaveContext = { transactionId: Int, category: String?, note: String? ->
                     scope.launch {
                         val existingContext = database.transactionDao().getContextForTransaction(transactionId)
@@ -150,15 +162,15 @@ fun MainScreen() {
 @Composable
 fun MainContent(
     innerPadding: PaddingValues,
-    hasSmsPermission: Boolean,
+    hasPermissions: Boolean,
     transactions: List<TransactionWithContext>,
     onRequestPermission: () -> Unit,
     onSaveContext: (Int, String?, String?) -> Unit
 ) {
     Column(modifier = Modifier.padding(innerPadding).padding(16.dp)) {
-        if (!hasSmsPermission) {
+        if (!hasPermissions) {
             Button(onClick = onRequestPermission) {
-                Text("Request SMS Permission")
+                Text("Request Permissions")
             }
         }
 
