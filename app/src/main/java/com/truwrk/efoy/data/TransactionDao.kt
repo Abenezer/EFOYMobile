@@ -2,7 +2,9 @@ package com.truwrk.efoy.data
 
 import androidx.room3.Dao
 import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import androidx.room3.Update
 import androidx.room3.Transaction as RoomTransaction
 import kotlinx.coroutines.flow.Flow
 
@@ -11,16 +13,19 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun getAllTransactions(): Flow<List<Transaction>>
 
+    @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
+    fun getAllTransactionsWithContext(): Flow<List<TransactionWithContext>>
+
     @Insert
     suspend fun insertTransaction(transaction: Transaction): Long
 
-    @androidx.room3.Update
+    @Update
     suspend fun updateTransaction(transaction: Transaction)
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransactionById(id: Int): Transaction?
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransactionContext(context: TransactionContext)
 
     @Query("SELECT * FROM transaction_contexts WHERE transactionId = :transactionId")
