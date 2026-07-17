@@ -14,6 +14,12 @@ interface TransactionDao {
     @Insert
     suspend fun insertTransaction(transaction: Transaction): Long
 
+    @androidx.room3.Update
+    suspend fun updateTransaction(transaction: Transaction)
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun getTransactionById(id: Int): Transaction?
+
     @Insert
     suspend fun insertTransactionContext(context: TransactionContext)
 

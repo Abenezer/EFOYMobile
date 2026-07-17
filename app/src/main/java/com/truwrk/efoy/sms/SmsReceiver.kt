@@ -7,6 +7,12 @@ import android.provider.Telephony
 import android.util.Log
 import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.Transaction
+import com.truwrk.efoy.enrichment.EnrichmentWorker
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,8 +63,22 @@ class SmsReceiver : BroadcastReceiver() {
                     rawMessage = rawMessage,
                     timestamp = System.currentTimeMillis()
                 )
-                database.transactionDao().insertTransaction(transaction)
+                val transactionId = database.transactionDao().insertTransaction(transaction)
                 Log.d("SmsReceiver", "SUCCESS: Saved transaction ${parsedSms.transactionNumber}")
+
+                // Trigger Enrichment Stage if URL is present
+                if (transaction.receiptUrl != null) {
+                    val constraints = Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                        
+                    val enrichmentWork = OneTimeWorkRequestBuilder<EnrichmentWorker>()
+                        .setConstraints(constraints)
+                        .setInputData(workDataOf("transaction_id" to transactionId.toInt()))
+                        .build()
+                    WorkManager.getInstance(context).enqueue(enrichmentWork)
+                    Log.d("SmsReceiver", "Enqueued enrichment for transaction $transactionId")
+                }
             } catch (e: Exception) {
                 Log.e("SmsReceiver", "ERROR: Failed to save transaction", e)
             } finally {

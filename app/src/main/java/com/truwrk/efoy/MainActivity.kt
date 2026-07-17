@@ -141,9 +141,19 @@ fun TransactionItem(transaction: Transaction) {
                 )
             }
         }
+        transaction.reason?.let {
+            if (it.isNotBlank()) {
+                Text(
+                    text = "Reason: $it",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+        val displayDate = transaction.paymentDate ?: SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
+            .format(Date(transaction.timestamp))
         Text(
-            text = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
-                .format(Date(transaction.timestamp)),
+            text = displayDate,
             style = MaterialTheme.typography.labelSmall
         )
     }

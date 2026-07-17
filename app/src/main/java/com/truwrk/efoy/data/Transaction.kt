@@ -19,5 +19,8 @@ data class Transaction(
     val receiptUrl: String? = null,
     val rawMessage: String,
     val timestamp: Long,
-    val scrapedMerchantName: String? = null
+    val scrapedMerchantName: String? = null,
+    val reason: String? = null,
+    val paymentDate: String? = null,
+    val enrichmentJson: String? = null
 )

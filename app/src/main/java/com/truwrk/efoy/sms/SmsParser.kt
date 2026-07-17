@@ -11,7 +11,9 @@ data class ParsedSms(
     val balanceAfter: Double?,
     val sourceAccount: String?,
     val destinationAccount: String?,
-    val receiptUrl: String?
+    val receiptUrl: String?,
+    val paymentDate: String? = null,
+    val reason: String? = null
 )
 
 object SmsParser {
