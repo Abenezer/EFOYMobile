@@ -20,6 +20,8 @@ data class Transaction(
     val rawMessage: String,
     val timestamp: Long,
     val scrapedMerchantName: String? = null,
+    val payerName: String? = null,
+    val receiverName: String? = null,
     val reason: String? = null,
     val paymentDate: String? = null,
     val enrichmentJson: String? = null

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.truwrk.efoy.data.AppDatabase
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,6 +25,9 @@ class EnrichmentWorker(
         val receiptUrl = transaction.receiptUrl ?: return Result.success()
         val apiUrl = CbeScraper.getApiUrlFromReceiptUrl(receiptUrl) ?: return Result.success()
 
+        // Initialize PDFBox
+        PDFBoxResourceLoader.init(applicationContext)
+
         return try {
             val client = OkHttpClient()
             val request = Request.Builder()
@@ -41,20 +45,38 @@ class EnrichmentWorker(
             val response = client.newCall(request).execute()
             
             if (response.isSuccessful) {
-                val jsonResponse = response.body?.string()
-                if (jsonResponse != null) {
-                    Log.d("EnrichmentWorker", "API RESPONSE: $jsonResponse")
-                    val enrichmentData = CbeScraper.parseJsonResponse(jsonResponse)
-                    
+                val enrichmentData = if (CbeScraper.isPdfUrl(apiUrl)) {
+                    val inputStream = response.body?.byteStream()
+                    if (inputStream != null) {
+                        CbeScraper.parsePdfReceipt(inputStream)
+                    } else {
+                        null
+                    }
+                } else {
+                    val jsonResponse = response.body?.string()
+                    if (jsonResponse != null) {
+                        Log.d("EnrichmentWorker", "API RESPONSE: $jsonResponse")
+                        CbeScraper.parseJsonResponse(jsonResponse)
+                    } else {
+                        null
+                    }
+                }
+
+                if (enrichmentData != null) {
                     val updatedTransaction = transaction.copy(
-                        reason = enrichmentData.reason,
-                        paymentDate = enrichmentData.paymentDate,
+                        reason = enrichmentData.reason ?: transaction.reason,
+                        paymentDate = enrichmentData.paymentDate ?: transaction.paymentDate,
                         scrapedMerchantName = enrichmentData.beneficiaryName ?: transaction.scrapedMerchantName,
+                        payerName = enrichmentData.payerName ?: transaction.payerName,
+                        receiverName = enrichmentData.receiverName ?: transaction.receiverName,
+                        transactionNumber = enrichmentData.transactionNumber ?: transaction.transactionNumber,
+                        sourceAccount = enrichmentData.sourceAccount ?: transaction.sourceAccount,
+                        destinationAccount = enrichmentData.destinationAccount ?: transaction.destinationAccount,
                         enrichmentJson = enrichmentData.rawJson
                     )
                     
                     transactionDao.updateTransaction(updatedTransaction)
-                    Log.d("EnrichmentWorker", "Enriched via API transaction $transactionId: reason=${enrichmentData.reason}")
+                    Log.d("EnrichmentWorker", "Enriched transaction $transactionId: reason=${enrichmentData.reason}")
                     Result.success()
                 } else {
                     Result.retry()

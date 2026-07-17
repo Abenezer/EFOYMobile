@@ -7,7 +7,7 @@ import androidx.room3.RoomDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 
-@Database(entities = [Transaction::class, TransactionContext::class], version = 4)
+@Database(entities = [Transaction::class, TransactionContext::class], version = 5)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 

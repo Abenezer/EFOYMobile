@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.jsoup)
     implementation(libs.okhttp)
+    implementation(libs.pdfbox.android)
     
     implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.sqlite.bundled)
