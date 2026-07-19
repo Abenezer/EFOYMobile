@@ -282,7 +282,7 @@ fun TransactionItem(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val categories = if (transaction.direction == "OUT") {
-                listOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "📦 Other")
+                listOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "💼 Business", "🏠 Home", "🔌 Bills", "📦 Other")
             } else {
                 listOf("💰 Income", "💸 Transfer", "📦 Other")
             }

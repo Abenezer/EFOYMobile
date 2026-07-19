@@ -19,8 +19,8 @@ object NotificationHelper {
     const val EXTRA_TRANSACTION_ID = "transaction_id"
     const val KEY_TEXT_REPLY = "key_text_reply"
 
-    // Define categories to match MainActivity categories exactly for consistency
-    val OUT_CATEGORIES = arrayOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "📦 Other")
+    // Expanded categories to match UI and provide more context
+    val OUT_CATEGORIES = arrayOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "💼 Business", "🏠 Home", "🔌 Bills", "📦 Other")
     val IN_CATEGORIES = arrayOf("💰 Income", "💸 Transfer", "📦 Other")
 
     fun showContextNotification(context: Context, transaction: Transaction) {
@@ -44,22 +44,24 @@ object NotificationHelper {
             transaction.payerName ?: "Unknown Sender"
         }
 
-        val title = "Context for ${transaction.amount} ${transaction.currency}"
-        val content = "To: $partyName ${if (transaction.reason != null) "(${transaction.reason})" else ""}"
+        val displayTitle = "${transaction.amount} ${transaction.currency} ${if (transaction.direction == "OUT") "Out" else "In"}"
+        val displayContent = "[${transaction.platform}] $partyName ${if (transaction.reason != null) "(${transaction.reason})" else ""}"
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info) // Replace with app icon later
-            .setContentTitle(title)
-            .setContentText(content)
+            .setContentTitle(displayTitle)
+            .setContentText(displayContent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 
         // Add Note Action (RemoteInput with choices/chips)
-        val choices = if (transaction.direction == "OUT") OUT_CATEGORIES else IN_CATEGORIES
+        // Use only emojis for chips to save space as requested
+        val fullCategories = if (transaction.direction == "OUT") OUT_CATEGORIES else IN_CATEGORIES
+        val emojiChoices = fullCategories.map { it.split(" ")[0] }.toTypedArray()
         
         val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
-            .setLabel("Add a note or select category...")
-            .setChoices(choices)
+            .setLabel("Add a note or select emoji...")
+            .setChoices(emojiChoices)
             .build()
 
         val noteIntent = Intent(context, TransactionActionReceiver::class.java).apply {

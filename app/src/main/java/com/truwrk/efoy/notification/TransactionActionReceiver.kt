@@ -27,14 +27,22 @@ class TransactionActionReceiver : BroadcastReceiver() {
                 
                 if (input != null) {
                     scope.launch {
-                        // Check if the input matches any of the categories (chips)
-                        val isCategory = NotificationHelper.OUT_CATEGORIES.contains(input) || 
-                                         NotificationHelper.IN_CATEGORIES.contains(input)
+                        val transactionDao = database.transactionDao()
+                        val transaction = transactionDao.getTransactionById(transactionId)
                         
-                        if (isCategory) {
-                            saveContext(database, transactionId, input, null)
-                        } else {
-                            saveContext(database, transactionId, null, input)
+                        if (transaction != null) {
+                            val categories = if (transaction.direction == "OUT") 
+                                NotificationHelper.OUT_CATEGORIES else NotificationHelper.IN_CATEGORIES
+                            
+                            // Check if input is one of the emojis
+                            val fullCategory = categories.find { it.startsWith(input) }
+                            
+                            if (fullCategory != null) {
+                                saveContext(database, transactionId, fullCategory, null)
+                            } else {
+                                // It's a text note
+                                saveContext(database, transactionId, null, input)
+                            }
                         }
 
                         dismissNotification(context, transactionId)
