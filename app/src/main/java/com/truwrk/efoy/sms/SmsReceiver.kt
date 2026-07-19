@@ -68,6 +68,12 @@ class SmsReceiver : BroadcastReceiver() {
                     timestamp = System.currentTimeMillis()
                 )
                 val transactionId = database.transactionDao().insertTransaction(transaction)
+                
+                if (transactionId == -1L) {
+                    Log.d("SmsReceiver", "Duplicate transaction ignored: ${parsedSms.transactionNumber ?: parsedSms.receiptUrl}")
+                    return@launch
+                }
+
                 Log.d("SmsReceiver", "SUCCESS: Saved transaction ${parsedSms.transactionNumber}")
 
                 // Trigger Enrichment Stage if URL is present

@@ -1,9 +1,16 @@
 package com.truwrk.efoy.data
 
 import androidx.room3.Entity
+import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
-@Entity(tableName = "transactions")
+@Entity(
+    tableName = "transactions",
+    indices = [
+        Index(value = ["transactionNumber"], unique = true),
+        Index(value = ["receiptUrl"], unique = true)
+    ]
+)
 data class Transaction(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,

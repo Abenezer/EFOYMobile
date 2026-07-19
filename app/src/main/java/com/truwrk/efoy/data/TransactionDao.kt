@@ -16,7 +16,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun getAllTransactionsWithContext(): Flow<List<TransactionWithContext>>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(transaction: Transaction): Long
 
     @Update
@@ -30,4 +30,10 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transaction_contexts WHERE transactionId = :transactionId")
     suspend fun getContextForTransaction(transactionId: Int): TransactionContext?
+
+    @Query("SELECT * FROM transactions WHERE transactionNumber = :transactionNumber LIMIT 1")
+    suspend fun getTransactionByNumber(transactionNumber: String): Transaction?
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteTransactionById(id: Int)
 }
