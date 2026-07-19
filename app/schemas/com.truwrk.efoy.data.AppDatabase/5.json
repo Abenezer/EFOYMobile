@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "25506e817d076f14376242b40c95ba61",
+    "identityHash": "7c79dc6862600748cee576cc8349825e",
     "entities": [
       {
         "tableName": "transactions",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `amount` REAL NOT NULL, `serviceFee` REAL NOT NULL, `currency` TEXT NOT NULL, `direction` TEXT NOT NULL, `platform` TEXT NOT NULL, `transactionNumber` TEXT, `balanceAfter` REAL, `sourceAccount` TEXT, `destinationAccount` TEXT, `receiptUrl` TEXT, `rawMessage` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, `scrapedMerchantName` TEXT, `payerName` TEXT, `receiverName` TEXT, `reason` TEXT, `paymentDate` TEXT, `enrichmentJson` TEXT)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `amount` REAL NOT NULL, `serviceFee` REAL NOT NULL, `currency` TEXT NOT NULL, `direction` TEXT NOT NULL, `platform` TEXT NOT NULL, `transactionNumber` TEXT, `balanceAfter` REAL, `sourceAccount` TEXT, `destinationAccount` TEXT, `receiptUrl` TEXT, `rawMessage` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, `scrapedMerchantName` TEXT, `payerName` TEXT, `receiverName` TEXT, `reason` TEXT, `paymentDate` TEXT, `transactionType` TEXT, `enrichmentJson` TEXT, `metaDataJson` TEXT)",
         "fields": [
           {
             "fieldPath": "id",
@@ -107,8 +107,18 @@
             "affinity": "TEXT"
           },
           {
+            "fieldPath": "transactionType",
+            "columnName": "transactionType",
+            "affinity": "TEXT"
+          },
+          {
             "fieldPath": "enrichmentJson",
             "columnName": "enrichmentJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "metaDataJson",
+            "columnName": "metaDataJson",
             "affinity": "TEXT"
           }
         ],
@@ -180,7 +190,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '25506e817d076f14376242b40c95ba61')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7c79dc6862600748cee576cc8349825e')"
     ]
   }
 }

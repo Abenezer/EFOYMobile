@@ -83,6 +83,7 @@ fun TransactionsScreen(
             val matchesProvider = when (providerFilter) {
                 "CBE" -> item.transaction.platform == "CBE"
                 "TeleBirr" -> item.transaction.platform == "TELEBIRR"
+                "Awash" -> item.transaction.platform == "AWASH"
                 else -> true
             }
             matchesDirection && matchesProvider
@@ -144,7 +145,7 @@ fun TransactionsScreen(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
-                    listOf("ALL", "CBE", "TeleBirr").forEach { selectionOption ->
+                    listOf("ALL", "CBE", "TeleBirr", "Awash").forEach { selectionOption ->
                         DropdownMenuItem(
                             text = { Text(selectionOption) },
                             onClick = {

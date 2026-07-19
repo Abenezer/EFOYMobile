@@ -24,5 +24,7 @@ data class Transaction(
     val receiverName: String? = null,
     val reason: String? = null,
     val paymentDate: String? = null,
-    val enrichmentJson: String? = null
+    val transactionType: String? = null,
+    val enrichmentJson: String? = null,
+    val metaDataJson: String? = null
 )

@@ -9,23 +9,11 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
-data class CbeEnrichmentData(
-    val reason: String? = null,
-    val paymentDate: String? = null,
-    val beneficiaryName: String? = null,
-    val payerName: String? = null,
-    val receiverName: String? = null,
-    val transactionNumber: String? = null,
-    val sourceAccount: String? = null,
-    val destinationAccount: String? = null,
-    val rawJson: String? = null
-)
-
 object CbeScraper {
     private const val TAG = "CbeScraper"
     private val jsonParser = Json { ignoreUnknownKeys = true }
 
-    fun parseJsonResponse(jsonString: String): CbeEnrichmentData {
+    fun parseJsonResponse(jsonString: String): EnrichmentData {
         return try {
             val json = jsonParser.parseToJsonElement(jsonString).jsonObject
             
@@ -41,20 +29,21 @@ object CbeScraper {
             val rawDate = json["dateTimes"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.contentOrNull
             val formattedDate = rawDate?.let { formatDate(it) }
 
-            CbeEnrichmentData(
+            EnrichmentData(
                 reason = reason,
                 paymentDate = formattedDate ?: rawDate,
                 beneficiaryName = receiverName,
                 payerName = payerName,
                 receiverName = receiverName,
                 transactionNumber = transactionNumber,
+                transactionType = json["transactionType"]?.jsonPrimitive?.contentOrNull,
                 sourceAccount = sourceAccount,
                 destinationAccount = destinationAccount,
                 rawJson = jsonString
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing CBE JSON response", e)
-            CbeEnrichmentData(rawJson = jsonString)
+            EnrichmentData(rawJson = jsonString)
         }
     }
 
@@ -86,7 +75,7 @@ object CbeScraper {
         return url.contains("BranchReceipt")
     }
 
-    fun parsePdfReceipt(inputStream: InputStream): CbeEnrichmentData {
+    fun parsePdfReceipt(inputStream: InputStream): EnrichmentData {
         return try {
             val document = PDDocument.load(inputStream)
             val stripper = PDFTextStripper()
@@ -106,7 +95,7 @@ object CbeScraper {
             // Extract accounts - looking for "Account" after Payer and Receiver
             val accounts = extractAccounts(text)
 
-            CbeEnrichmentData(
+            EnrichmentData(
                 reason = reason,
                 paymentDate = paymentDate,
                 beneficiaryName = receiverName,
@@ -119,7 +108,7 @@ object CbeScraper {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing CBE PDF receipt", e)
-            CbeEnrichmentData(rawJson = "Error parsing PDF: ${e.message}")
+            EnrichmentData(rawJson = "Error parsing PDF: ${e.message}")
         }
     }
 

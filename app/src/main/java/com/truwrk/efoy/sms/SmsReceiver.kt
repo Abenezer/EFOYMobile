@@ -60,6 +60,10 @@ class SmsReceiver : BroadcastReceiver() {
                     sourceAccount = parsedSms.sourceAccount,
                     destinationAccount = parsedSms.destinationAccount,
                     receiptUrl = parsedSms.receiptUrl,
+                    payerName = parsedSms.payerName,
+                    receiverName = parsedSms.receiverName,
+                    reason = parsedSms.reason,
+                    transactionType = parsedSms.transactionType,
                     rawMessage = rawMessage,
                     timestamp = System.currentTimeMillis()
                 )
