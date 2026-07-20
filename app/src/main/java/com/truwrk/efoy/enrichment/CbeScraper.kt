@@ -4,10 +4,9 @@ import android.util.Log
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import kotlinx.serialization.json.*
+import com.truwrk.efoy.util.DateTimeUtils
 import java.io.InputStream
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
+import kotlinx.serialization.json.*
 
 object CbeScraper {
     private const val TAG = "CbeScraper"
@@ -27,11 +26,11 @@ object CbeScraper {
             val transactionNumber = json["id"]?.jsonPrimitive?.contentOrNull
             
             val rawDate = json["dateTimes"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.contentOrNull
-            val formattedDate = rawDate?.let { formatDate(it) }
+            val transactionDate = DateTimeUtils.parseToTimestamp(rawDate)
 
             EnrichmentData(
                 reason = reason,
-                paymentDate = formattedDate ?: rawDate,
+                transactionDate = transactionDate,
                 beneficiaryName = receiverName,
                 payerName = payerName,
                 receiverName = receiverName,
@@ -44,19 +43,6 @@ object CbeScraper {
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing CBE JSON response", e)
             EnrichmentData(rawJson = jsonString)
-        }
-    }
-
-    private fun formatDate(dateStr: String): String? {
-        return try {
-            val inputFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-            inputFormat.timeZone = TimeZone.getTimeZone("UTC")
-            val date = inputFormat.parse(dateStr)
-            
-            val outputFormat = SimpleDateFormat("MMM dd, yyyy, h:mm a", Locale.getDefault())
-            date?.let { outputFormat.format(it) }
-        } catch (e: Exception) {
-            null
         }
     }
 
@@ -86,7 +72,8 @@ object CbeScraper {
 
             val payerName = extractField(text, "Payer")
             val receiverName = extractField(text, "Receiver")
-            val paymentDate = extractField(text, "Payment Date & Time")
+            val rawDate = extractField(text, "Payment Date & Time")
+            val transactionDate = DateTimeUtils.parseToTimestamp(rawDate)
             val transactionNumber = extractField(text, "Reference No. (VAT Invoice No)")
             
             // Special handling for reason as it might be multi-line
@@ -97,7 +84,7 @@ object CbeScraper {
 
             EnrichmentData(
                 reason = reason,
-                paymentDate = paymentDate,
+                transactionDate = transactionDate,
                 beneficiaryName = receiverName,
                 payerName = payerName,
                 receiverName = receiverName,

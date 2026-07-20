@@ -1,5 +1,6 @@
 package com.truwrk.efoy.sms
 
+import com.truwrk.efoy.util.DateTimeUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -81,6 +82,7 @@ class SmsParserTest {
 
         assertNotNull(parsed)
         assertEquals("TELEBIRR", parsed?.platform)
+        assertEquals("Jul 16, 13:19", DateTimeUtils.formatToShort(parsed?.transactionDate!!))
         assertEquals(50.0, parsed?.amount)
         assertEquals(1.0, parsed?.serviceFee!!, 0.001)
         assertEquals("OUT", parsed?.direction)
@@ -133,6 +135,7 @@ class SmsParserTest {
 
         assertNotNull(parsed)
         assertEquals("AWASH", parsed?.platform)
+        assertEquals("Jul 18, 13:39", DateTimeUtils.formatToShort(parsed?.transactionDate!!))
         assertEquals(100000.0, parsed?.amount)
         assertEquals("IN", parsed?.direction)
         assertEquals("LIDYA   HAILU", parsed?.sourceAccount)
@@ -156,6 +159,7 @@ class SmsParserTest {
         assertEquals("ISRAEL HAILU ABRHAM", parsed?.receiverName)
         assertEquals("Customer", parsed?.payerName)
         assertEquals("Send", parsed?.transactionType)
+        assertEquals("Jul 03, 17:07", DateTimeUtils.formatToShort(parsed?.transactionDate!!))
         assertEquals("260703170723925", parsed?.transactionNumber)
         assertEquals(4.60, parsed?.serviceFee!!, 0.001)
         assertEquals(406.82, parsed?.balanceAfter!!, 0.001)
@@ -184,6 +188,7 @@ class SmsParserTest {
         assertEquals("01320xxxxx8000", parsed?.sourceAccount)
         assertEquals("Customer", parsed?.payerName)
         assertEquals("Debit", parsed?.transactionType)
+        assertEquals("Jul 04, 11:54", DateTimeUtils.formatToShort(parsed?.transactionDate!!))
         assertEquals(85.22, parsed?.balanceAfter!!, 0.001)
     }
 

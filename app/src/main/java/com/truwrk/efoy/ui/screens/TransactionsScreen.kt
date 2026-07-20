@@ -6,10 +6,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +45,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.truwrk.efoy.data.TransactionWithContext
+import com.truwrk.efoy.util.DateTimeUtils
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,8 +71,12 @@ fun TransactionsScreen(
     modifier: Modifier = Modifier,
     hasPermissions: Boolean,
     transactions: List<TransactionWithContext>,
+    isRefreshing: Boolean,
     onRequestPermission: () -> Unit,
-    onSaveContext: (Int, String?, String?) -> Unit
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onSaveContext: (Int, String?, String?) -> Unit,
+    onEnrich: (Int) -> Unit
 ) {
     var directionFilter by remember { mutableStateOf("All") }
     var providerFilter by remember { mutableStateOf("ALL") }
@@ -164,22 +173,66 @@ fun TransactionsScreen(
             modifier = Modifier.padding(vertical = 8.dp)
         )
 
-        TransactionList(
-            transactions = filteredTransactions,
-            onSaveContext = onSaveContext
-        )
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f)
+        ) {
+            TransactionList(
+                transactions = filteredTransactions,
+                onSaveContext = onSaveContext,
+                onLoadMore = onLoadMore,
+                onRefresh = onRefresh,
+                onEnrich = onEnrich
+            )
+        }
     }
 }
 
 @Composable
 fun TransactionList(
     transactions: List<TransactionWithContext>,
-    onSaveContext: (Int, String?, String?) -> Unit
+    onSaveContext: (Int, String?, String?) -> Unit,
+    onLoadMore: () -> Unit,
+    onRefresh: () -> Unit,
+    onEnrich: (Int) -> Unit
 ) {
-    LazyColumn {
-        items(items = transactions, key = { it.transaction.id }) { item ->
-            TransactionItem(item, onSaveContext)
-            HorizontalDivider()
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        if (transactions.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillParentMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "No transactions found yet.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = onRefresh) {
+                        Text("Get Transactions")
+                    }
+                }
+            }
+        } else {
+            items(items = transactions, key = { it.transaction.id }) { item ->
+                TransactionItem(item, onSaveContext, onEnrich)
+                HorizontalDivider()
+            }
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    OutlinedButton(onClick = onLoadMore) {
+                        Text("Fetch More")
+                    }
+                }
+            }
         }
     }
 }
@@ -187,7 +240,8 @@ fun TransactionList(
 @Composable
 fun TransactionItem(
     item: TransactionWithContext,
-    onSaveContext: (Int, String?, String?) -> Unit
+    onSaveContext: (Int, String?, String?) -> Unit,
+    onEnrich: (Int) -> Unit
 ) {
     val transaction = item.transaction
     val context = item.context
@@ -219,8 +273,7 @@ fun TransactionItem(
                 )
             }
             
-            val displayDate = transaction.paymentDate ?: SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
-                .format(Date(transaction.timestamp))
+            val displayDate = DateTimeUtils.formatToShort(transaction.transactionDate ?: transaction.timestamp)
             Text(
                 text = displayDate,
                 style = MaterialTheme.typography.labelSmall
@@ -260,15 +313,32 @@ fun TransactionItem(
 
             if (!transaction.receiptUrl.isNullOrBlank()) {
                 val currentContext = LocalContext.current
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(transaction.receiptUrl))
-                        currentContext.startActivity(intent)
-                    },
-                    modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
-                ) {
-                    Text("Receipt", style = MaterialTheme.typography.labelSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(transaction.receiptUrl))
+                            currentContext.startActivity(intent)
+                        },
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("Receipt", style = MaterialTheme.typography.labelSmall)
+                    }
+
+                    if (transaction.enrichmentJson == null) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            onClick = { onEnrich(transaction.id) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Enrich",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }

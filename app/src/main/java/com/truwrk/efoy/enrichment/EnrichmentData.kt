@@ -2,7 +2,7 @@ package com.truwrk.efoy.enrichment
 
 data class EnrichmentData(
     val reason: String? = null,
-    val paymentDate: String? = null,
+    val transactionDate: Long? = null,
     val beneficiaryName: String? = null,
     val payerName: String? = null,
     val receiverName: String? = null,

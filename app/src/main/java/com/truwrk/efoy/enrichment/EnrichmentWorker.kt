@@ -76,18 +76,23 @@ class EnrichmentWorker(
 
                 if (enrichmentData != null) {
                     val txNumber = enrichmentData.transactionNumber
-                    if (txNumber != null) {
-                        val existingTx = transactionDao.getTransactionByNumber(txNumber)
-                        if (existingTx != null && existingTx.id != transactionId) {
-                            Log.d("EnrichmentWorker", "Duplicate transaction number found: $txNumber. Deleting current entry.")
-                            transactionDao.deleteTransactionById(transactionId)
-                            return Result.success()
-                        }
+                    val rUrl = transaction.receiptUrl
+                    
+                    val existingTx = when {
+                        txNumber != null -> transactionDao.getTransactionByNumber(txNumber)
+                        rUrl != null -> transactionDao.getTransactionByReceiptUrl(rUrl)
+                        else -> null
+                    }
+
+                    if (existingTx != null && existingTx.id != transactionId) {
+                        Log.d("EnrichmentWorker", "Duplicate transaction found. Deleting current entry.")
+                        transactionDao.deleteTransactionById(transactionId)
+                        return Result.success()
                     }
 
                     val updatedTransaction = transaction.copy(
                         reason = enrichmentData.reason ?: transaction.reason,
-                        paymentDate = enrichmentData.paymentDate ?: transaction.paymentDate,
+                        transactionDate = enrichmentData.transactionDate ?: transaction.transactionDate,
                         scrapedMerchantName = enrichmentData.beneficiaryName ?: transaction.scrapedMerchantName,
                         payerName = enrichmentData.payerName ?: transaction.payerName,
                         receiverName = enrichmentData.receiverName ?: transaction.receiverName,

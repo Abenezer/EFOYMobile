@@ -22,10 +22,9 @@ class CbeScraperTest {
 
         assertEquals("fruit", data.reason)
         assertEquals("Abera Mihretu Gebregiorgis", data.beneficiaryName)
-        // Check formatted date (May vary based on locale, but let's test the logic)
-        // Jul 14, 2026, 8:45 PM (UTC -> EAT is +3)
-        // 17:45 + 3 = 20:45 (8:45 PM)
-        assertEquals("Jul 14, 2026, 8:45 PM", data.paymentDate)
+        // Check formatted date
+        // 17:45 UTC -> 20:45 EAT (assuming +3)
+        assertEquals(1752515100000L, data.transactionDate) // 2026-07-14T17:45:00Z
     }
 
     @Test

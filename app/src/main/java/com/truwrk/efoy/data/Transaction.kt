@@ -30,7 +30,7 @@ data class Transaction(
     val payerName: String? = null,
     val receiverName: String? = null,
     val reason: String? = null,
-    val paymentDate: String? = null,
+    val transactionDate: Long? = null,
     val transactionType: String? = null,
     val enrichmentJson: String? = null,
     val metaDataJson: String? = null

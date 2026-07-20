@@ -1,6 +1,7 @@
 package com.truwrk.efoy.enrichment
 
 import android.util.Log
+import com.truwrk.efoy.util.DateTimeUtils
 import org.jsoup.Jsoup
 
 object AwashScraper {
@@ -46,7 +47,7 @@ object AwashScraper {
 
             EnrichmentData(
                 reason = dataMap["Reason"],
-                paymentDate = dataMap["Transaction Date"],
+                transactionDate = DateTimeUtils.parseToTimestamp(dataMap["Transaction Time"] ?: dataMap["Transaction Date"]),
                 beneficiaryName = receiverName,
                 payerName = dataMap["Sender Name"],
                 receiverName = receiverName,

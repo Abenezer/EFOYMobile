@@ -26,8 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.TransactionContext
+import com.truwrk.efoy.enrichment.EnrichmentWorker
+import com.truwrk.efoy.sms.SmsRepository
 import com.truwrk.efoy.ui.screens.TransactionsScreen
 import com.truwrk.efoy.ui.theme.EfoyTheme
 import kotlinx.coroutines.flow.onEach
@@ -49,8 +56,11 @@ class MainActivity : ComponentActivity() {
 fun MainScreen() {
     val context = LocalContext.current
     val database = remember { AppDatabase.getDatabase(context) }
+    val smsRepository = remember { SmsRepository(context) }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+
+    var isRefreshing by remember { mutableStateOf(false) }
 
     // Observe transactions with a remembered flow for stability
     val transactions by remember(database) {
@@ -63,6 +73,10 @@ fun MainScreen() {
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECEIVE_SMS
+            ) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_SMS
             ) == PackageManager.PERMISSION_GRANTED &&
             (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 ContextCompat.checkSelfPermission(
@@ -93,12 +107,28 @@ fun MainScreen() {
                 modifier = Modifier.padding(innerPadding),
                 hasPermissions = hasPermissions,
                 transactions = transactions,
+                isRefreshing = isRefreshing,
                 onRequestPermission = {
-                    val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS)
+                    val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                         permissions.add(Manifest.permission.POST_NOTIFICATIONS)
                     }
                     launcher.launch(permissions.toTypedArray())
+                },
+                onRefresh = {
+                    scope.launch {
+                        isRefreshing = true
+                        smsRepository.syncRecentSms()
+                        isRefreshing = false
+                    }
+                },
+                onLoadMore = {
+                    scope.launch {
+                        val lastTimestamp = transactions.lastOrNull()?.transaction?.timestamp
+                        if (lastTimestamp != null) {
+                            smsRepository.loadMoreSms(beforeTimestamp = lastTimestamp)
+                        }
+                    }
                 },
                 onSaveContext = { transactionId: Int, category: String?, note: String? ->
                     scope.launch {
@@ -113,6 +143,19 @@ fun MainScreen() {
                         )
                         database.transactionDao().insertTransactionContext(newContext)
                     }
+                },
+                onEnrich = { transactionId ->
+                    val constraints = Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+
+                    val enrichmentWork = OneTimeWorkRequestBuilder<EnrichmentWorker>()
+                        .setConstraints(constraints)
+                        .setInputData(workDataOf("transaction_id" to transactionId))
+                        .build()
+
+                    WorkManager.getInstance(context).enqueue(enrichmentWork)
+                    Log.d("MainActivity", "Enqueued manual enrichment for transaction $transactionId")
                 }
             )
         }

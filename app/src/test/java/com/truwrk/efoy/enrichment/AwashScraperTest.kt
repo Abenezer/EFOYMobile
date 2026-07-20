@@ -32,7 +32,8 @@ class AwashScraperTest {
         val data = AwashScraper.parseHtmlReceipt(html)
 
         assertNotNull(data)
-        assertEquals("2026-07-18 13:39:50", data.paymentDate)
+        // 2026-07-18 13:39:50
+        assertEquals(1752844790000L, data.transactionDate)
         assertEquals("Transfer fina", data.reason)
         assertEquals("ABENEZER MESERET WONDIMU", data.receiverName)
         assertEquals("LIDYA HAILU ABRAHAM", data.payerName)

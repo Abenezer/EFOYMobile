@@ -1,6 +1,7 @@
 package com.truwrk.efoy.sms
 
 import android.util.Log
+import com.truwrk.efoy.util.DateTimeUtils
 
 data class ParsedSms(
     val platform: String,
@@ -14,7 +15,7 @@ data class ParsedSms(
     val receiptUrl: String?,
     val payerName: String? = null,
     val receiverName: String? = null,
-    val paymentDate: String? = null,
+    val transactionDate: Long? = null,
     val reason: String? = null,
     val transactionType: String? = null
 )
@@ -46,6 +47,7 @@ object SmsParser {
     private val teleServiceFeeRegex = Regex("service fee is\\s*ETB\\s*([\\d,]+\\.?\\d*)", RegexOption.IGNORE_CASE)
     private val teleVatRegex = Regex("VAT on the service fee is ETB\\s*([\\d,]+\\.?\\d*)", RegexOption.IGNORE_CASE)
     private val teleBalanceRegex = Regex("balance is ETB\\s*([\\d,]+\\.?\\d*)", RegexOption.IGNORE_CASE)
+    private val teleDateRegex = Regex("on\\s+([\\d/\\-]+\\s+[\\d:]+)", RegexOption.IGNORE_CASE)
 
     // Awash Specific Patterns
     private val awashCreditedRegex = Regex("ETB\\s*([\\d,]+\\.?\\d*)\\s+has been credited to your account from\\s+(.*?)\\s+on", RegexOption.IGNORE_CASE)
@@ -58,6 +60,7 @@ object SmsParser {
     private val awashDebitedRegex = Regex("your\\s+Account\\s+(.*?)\\s+has\\s+been\\s+Debited\\s+with\\s+ETB\\s+-?([\\d,]+\\.?\\d*)\\s+on", RegexOption.IGNORE_CASE)
     
     private val awashBalanceRegex = Regex("(?:available balance is now|updated balance is|Your(?:\\s+Available)?\\s+Balance is|balance now is)\\s+(?:ETB\\s+)?([\\d,.-]+\\d*)", RegexOption.IGNORE_CASE)
+    private val awashDateRegex = Regex("(?:on\\s*:\\s*|Date\\s+|on\\s+)([\\d/\\-]+\\s+[\\d:]+)", RegexOption.IGNORE_CASE)
     private val awashTxnIdRegex = Regex("(?:Txn ID|Ref|Transaction ID|Transaction Id)[:\\-]?\\s*(\\d+)", RegexOption.IGNORE_CASE)
     private val awashChargeRegex = Regex("charge[-:]?\\s*([\\d,]+\\.?\\d*)", RegexOption.IGNORE_CASE)
     private val awashVatRegex = Regex("VAT[-:]?\\s*([\\d,]+\\.?\\d*)", RegexOption.IGNORE_CASE)
@@ -180,6 +183,8 @@ object SmsParser {
         val totalFee = charge + vat
 
         val balance = awashBalanceRegex.find(message)?.groupValues?.get(1)?.let { cleanAmount(it) }
+        val rawDate = awashDateRegex.find(message)?.groupValues?.get(1)
+        val transactionDate = DateTimeUtils.parseToTimestamp(rawDate)
         val url = urlRegex.find(message)?.value?.removeSuffix(".")
 
         return ParsedSms(
@@ -194,6 +199,7 @@ object SmsParser {
             receiptUrl = url,
             payerName = payer,
             receiverName = receiver,
+            transactionDate = transactionDate,
             reason = reason?.trim()?.removeSuffix("."),
             transactionType = type
         )
@@ -369,6 +375,8 @@ object SmsParser {
         val totalFee = serviceFee + vat
 
         val balance = teleBalanceRegex.find(message)?.groupValues?.get(1)?.let { cleanAmount(it) }
+        val rawDate = teleDateRegex.find(message)?.groupValues?.get(1)
+        val transactionDate = DateTimeUtils.parseToTimestamp(rawDate)
         val url = urlRegex.find(message)?.value
 
         return ParsedSms(
@@ -383,6 +391,7 @@ object SmsParser {
             receiptUrl = url,
             payerName = payer,
             receiverName = receiver,
+            transactionDate = transactionDate,
             transactionType = type
         )
     }

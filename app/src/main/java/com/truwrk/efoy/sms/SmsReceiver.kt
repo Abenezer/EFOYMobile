@@ -37,14 +37,14 @@ class SmsReceiver : BroadcastReceiver() {
             val parsedSms = SmsParser.parse(messageBody, sender)
             if (parsedSms != null) {
                 Log.d("SmsReceiver", "TRANSACTION DETECTED: $parsedSms")
-                saveTransaction(context.applicationContext, parsedSms, messageBody)
+                saveTransaction(context.applicationContext, parsedSms, messageBody, messages[0].timestampMillis)
             } else {
                 Log.d("SmsReceiver", "Ignored non-transactional message or unknown sender: $sender")
             }
         }
     }
 
-    private fun saveTransaction(context: Context, parsedSms: ParsedSms, rawMessage: String) {
+    private fun saveTransaction(context: Context, parsedSms: ParsedSms, rawMessage: String, timestamp: Long) {
         val pendingResult = goAsync()
         scope.launch {
             try {
@@ -63,9 +63,10 @@ class SmsReceiver : BroadcastReceiver() {
                     payerName = parsedSms.payerName,
                     receiverName = parsedSms.receiverName,
                     reason = parsedSms.reason,
+                    transactionDate = parsedSms.transactionDate,
                     transactionType = parsedSms.transactionType,
                     rawMessage = rawMessage,
-                    timestamp = System.currentTimeMillis()
+                    timestamp = timestamp
                 )
                 val transactionId = database.transactionDao().insertTransaction(transaction)
                 
