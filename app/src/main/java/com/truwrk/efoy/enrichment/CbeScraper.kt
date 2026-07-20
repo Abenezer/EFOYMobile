@@ -14,10 +14,16 @@ object CbeScraper {
 
     fun parseJsonResponse(jsonString: String): EnrichmentData {
         return try {
-            val json = jsonParser.parseToJsonElement(jsonString).jsonObject
+            val json = if (jsonString.trimStart().startsWith("<")) {
+                // Not a JSON response, maybe XML
+                Log.w(TAG, "Received non-JSON response: ${jsonString.take(100)}...")
+                return EnrichmentData(rawJson = jsonString)
+            } else {
+                jsonParser.parseToJsonElement(jsonString).jsonObject
+            }
             
-            val reason = json["debitTheirRef"]?.jsonPrimitive?.contentOrNull 
-                ?: json["paymentDetails"]?.jsonArray?.getOrNull(0)?.jsonPrimitive?.contentOrNull
+            val paymentDetails = json["paymentDetails"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }?.joinToString(" ")
+            val reason = if (!paymentDetails.isNullOrBlank()) paymentDetails else json["debitTheirRef"]?.jsonPrimitive?.contentOrNull
             
             val receiverName = json["creditAccountHolder"]?.jsonPrimitive?.contentOrNull
             val payerName = json["debitAccountHolder"]?.jsonPrimitive?.contentOrNull

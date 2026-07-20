@@ -22,9 +22,29 @@ class CbeScraperTest {
 
         assertEquals("fruit", data.reason)
         assertEquals("Abera Mihretu Gebregiorgis", data.beneficiaryName)
-        // Check formatted date
-        // 17:45 UTC -> 20:45 EAT (assuming +3)
-        assertEquals(1752515100000L, data.transactionDate) // 2026-07-14T17:45:00Z
+        assertEquals(1784051100000L, data.transactionDate)
+    }
+
+    @Test
+    fun `test parsing cbe api json response with paymentDetails`() {
+        val json = """
+        {
+            "id": "FT261998TBNJ",
+            "debitTheirRef": "antibiotic and c",
+            "paymentDetails": [
+                "antibiotic and castor ababa"
+            ],
+            "creditAccountHolder": "Hiwet Belete Tilaye",
+            "dateTimes": [
+                "2026-07-18T11:22:00Z"
+            ]
+        }
+        """.trimIndent()
+
+        val data = CbeScraper.parseJsonResponse(json)
+
+        assertEquals("antibiotic and castor ababa", data.reason)
+        assertEquals("Hiwet Belete Tilaye", data.beneficiaryName)
     }
 
     @Test

@@ -33,7 +33,7 @@ class AwashScraperTest {
 
         assertNotNull(data)
         // 2026-07-18 13:39:50
-        assertEquals(1752844790000L, data.transactionDate)
+        assertEquals(1784371190000L, data.transactionDate)
         assertEquals("Transfer fina", data.reason)
         assertEquals("ABENEZER MESERET WONDIMU", data.receiverName)
         assertEquals("LIDYA HAILU ABRAHAM", data.payerName)

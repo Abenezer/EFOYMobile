@@ -43,6 +43,7 @@ class EnrichmentWorker(
             } else {
                 requestBuilder.header("Origin", "https://mbreciept.cbe.com.et")
                 requestBuilder.header("Referer", "https://mbreciept.cbe.com.et/")
+                requestBuilder.header("Accept", "application/json")
                 requestBuilder.header("x-app-id", "d1292e42-7400-49de-a2d3-9731caa4c819")
                 requestBuilder.header("x-app-version", "0a01980b-9859-1369-8198-59f403820000")
             }

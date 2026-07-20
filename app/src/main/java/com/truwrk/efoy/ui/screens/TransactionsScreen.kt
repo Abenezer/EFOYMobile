@@ -8,7 +8,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +58,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.truwrk.efoy.data.TransactionWithContext
 import com.truwrk.efoy.util.DateTimeUtils
 import java.text.SimpleDateFormat
@@ -237,6 +240,7 @@ fun TransactionList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TransactionItem(
     item: TransactionWithContext,
@@ -251,6 +255,7 @@ fun TransactionItem(
     var hadFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
 
     Column(
         modifier = Modifier
@@ -314,15 +319,34 @@ fun TransactionItem(
             if (!transaction.receiptUrl.isNullOrBlank()) {
                 val currentContext = LocalContext.current
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(transaction.receiptUrl))
-                            currentContext.startActivity(intent)
-                        },
-                        modifier = Modifier.height(32.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    androidx.compose.material3.Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = androidx.compose.ui.graphics.Color.Transparent,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .combinedClickable(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(transaction.receiptUrl))
+                                    currentContext.startActivity(intent)
+                                },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onEnrich(transaction.id)
+                                }
+                            )
                     ) {
-                        Text("Receipt", style = MaterialTheme.typography.labelSmall)
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Receipt",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
 
                     if (transaction.enrichmentJson == null) {
@@ -333,7 +357,7 @@ fun TransactionItem(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
-                                contentDescription = "Enrich",
+                                contentDescription = "Refresh Enrichment",
                                 modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
