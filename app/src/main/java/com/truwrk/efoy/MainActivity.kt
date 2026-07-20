@@ -93,6 +93,64 @@ fun MainScreen() {
         hasPermissions = permissions.values.all { it }
     }
 
+    val onRefresh = remember(smsRepository, scope) {
+        {
+            scope.launch {
+                isRefreshing = true
+                smsRepository.syncRecentSms()
+                isRefreshing = false
+            }
+            Unit
+        }
+    }
+
+    val onLoadMore = remember(transactions, scope, smsRepository) {
+        {
+            scope.launch {
+                val lastTimestamp = transactions.lastOrNull()?.transaction?.timestamp
+                if (lastTimestamp != null) {
+                    smsRepository.loadMoreSms(beforeTimestamp = lastTimestamp)
+                }
+            }
+            Unit
+        }
+    }
+
+    val onSaveContext = remember(database, scope) {
+        { transactionId: Int, category: String?, note: String? ->
+            scope.launch {
+                val existingContext = database.transactionDao().getContextForTransaction(transactionId)
+                val newContext = existingContext?.copy(
+                    assignedCategory = category ?: existingContext.assignedCategory,
+                    textNote = note ?: existingContext.textNote
+                ) ?: TransactionContext(
+                    transactionId = transactionId,
+                    assignedCategory = category,
+                    textNote = note
+                )
+                database.transactionDao().insertTransactionContext(newContext)
+            }
+            Unit
+        }
+    }
+
+    val onEnrich = remember(context) {
+        { transactionId: Int ->
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+
+            val enrichmentWork = OneTimeWorkRequestBuilder<EnrichmentWorker>()
+                .setConstraints(constraints)
+                .setInputData(workDataOf("transaction_id" to transactionId))
+                .build()
+
+            WorkManager.getInstance(context).enqueue(enrichmentWork)
+            Log.d("MainActivity", "Enqueued manual enrichment for transaction $transactionId")
+            Unit
+        }
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -115,48 +173,10 @@ fun MainScreen() {
                     }
                     launcher.launch(permissions.toTypedArray())
                 },
-                onRefresh = {
-                    scope.launch {
-                        isRefreshing = true
-                        smsRepository.syncRecentSms()
-                        isRefreshing = false
-                    }
-                },
-                onLoadMore = {
-                    scope.launch {
-                        val lastTimestamp = transactions.lastOrNull()?.transaction?.timestamp
-                        if (lastTimestamp != null) {
-                            smsRepository.loadMoreSms(beforeTimestamp = lastTimestamp)
-                        }
-                    }
-                },
-                onSaveContext = { transactionId: Int, category: String?, note: String? ->
-                    scope.launch {
-                        val existingContext = database.transactionDao().getContextForTransaction(transactionId)
-                        val newContext = existingContext?.copy(
-                            assignedCategory = category ?: existingContext.assignedCategory,
-                            textNote = note ?: existingContext.textNote
-                        ) ?: TransactionContext(
-                            transactionId = transactionId,
-                            assignedCategory = category,
-                            textNote = note
-                        )
-                        database.transactionDao().insertTransactionContext(newContext)
-                    }
-                },
-                onEnrich = { transactionId ->
-                    val constraints = Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-
-                    val enrichmentWork = OneTimeWorkRequestBuilder<EnrichmentWorker>()
-                        .setConstraints(constraints)
-                        .setInputData(workDataOf("transaction_id" to transactionId))
-                        .build()
-
-                    WorkManager.getInstance(context).enqueue(enrichmentWork)
-                    Log.d("MainActivity", "Enqueued manual enrichment for transaction $transactionId")
-                }
+                onRefresh = onRefresh,
+                onLoadMore = onLoadMore,
+                onSaveContext = onSaveContext,
+                onEnrich = onEnrich
             )
         }
     )
