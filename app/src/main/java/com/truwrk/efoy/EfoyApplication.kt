@@ -1,0 +1,27 @@
+package com.truwrk.efoy
+
+import android.app.Application
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.truwrk.efoy.worker.SmsPollingWorker
+import java.util.concurrent.TimeUnit
+
+class EfoyApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        schedulePolling()
+    }
+
+    private fun schedulePolling() {
+        val pollingRequest = PeriodicWorkRequestBuilder<SmsPollingWorker>(
+            15, TimeUnit.MINUTES
+        ).build()
+
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "SmsPollingWorker",
+            ExistingPeriodicWorkPolicy.KEEP,
+            pollingRequest
+        )
+    }
+}

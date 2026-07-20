@@ -11,15 +11,16 @@ import kotlinx.coroutines.withContext
 class SmsRepository(private val context: Context) {
     private val database = AppDatabase.getDatabase(context)
 
-    suspend fun syncRecentSms(limit: Int = 5) {
-        fetchAndSaveSms(limit = limit)
+    suspend fun syncRecentSms(limit: Int = 5): List<Long> {
+        return fetchAndSaveSms(limit = limit)
     }
 
-    suspend fun loadMoreSms(beforeTimestamp: Long, limit: Int = 10) {
-        fetchAndSaveSms(beforeTimestamp = beforeTimestamp, limit = limit)
+    suspend fun loadMoreSms(beforeTimestamp: Long, limit: Int = 10): List<Long> {
+        return fetchAndSaveSms(beforeTimestamp = beforeTimestamp, limit = limit)
     }
 
-    private suspend fun fetchAndSaveSms(beforeTimestamp: Long? = null, limit: Int) = withContext(Dispatchers.IO) {
+    private suspend fun fetchAndSaveSms(beforeTimestamp: Long? = null, limit: Int): List<Long> = withContext(Dispatchers.IO) {
+        val newIds = mutableListOf<Long>()
         val selection = StringBuilder()
         val selectionArgs = mutableListOf<String>()
 
@@ -76,9 +77,11 @@ class SmsRepository(private val context: Context) {
                     val id = database.transactionDao().insertTransaction(transaction)
                     if (id != -1L) {
                         Log.d("SmsRepository", "Historical transaction saved: ${parsedSms.transactionNumber ?: parsedSms.receiptUrl}")
+                        newIds.add(id)
                     }
                 }
             }
         }
+        newIds
     }
 }
