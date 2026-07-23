@@ -9,21 +9,51 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -38,6 +68,7 @@ import com.truwrk.efoy.data.TransactionContext
 import com.truwrk.efoy.enrichment.EnrichmentWorker
 import com.truwrk.efoy.sms.SmsRepository
 import com.truwrk.efoy.ui.screens.TransactionsScreen
+import com.truwrk.efoy.ui.screens.WalletScreen
 import com.truwrk.efoy.ui.theme.EfoyTheme
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -61,6 +92,11 @@ fun MainScreen() {
     val smsRepository = remember { SmsRepository(context) }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val accounts by database.accountDao().getAllAccounts().collectAsState(initial = emptyList())
+    var isBalanceVisible by remember { mutableStateOf(false) }
+    val totalBalance = remember(accounts) { accounts.sumOf { it.balance } }
 
     var directionFilter by remember { mutableStateOf("All") }
     var providerFilter by remember { mutableStateOf("ALL") }
@@ -183,35 +219,67 @@ fun MainScreen() {
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Wallet") },
+                    label = { Text("Wallet") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = "Transactions") },
+                    label = { Text("Transactions") }
+                )
+            }
+        },
         content = { innerPadding: PaddingValues ->
-            TransactionsScreen(
+            Box(
                 modifier = Modifier
-                    .padding(innerPadding)
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding())
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
                         focusManager.clearFocus()
-                    },
-                hasPermissions = hasPermissions,
-                transactions = transactions,
-                isRefreshing = isRefreshing,
-                directionFilter = directionFilter,
-                onDirectionFilterChange = { directionFilter = it },
-                providerFilter = providerFilter,
-                onProviderFilterChange = { providerFilter = it },
-                onRequestPermission = {
-                    val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                        permissions.add(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                    launcher.launch(permissions.toTypedArray())
-                },
-                onRefresh = onRefresh,
-                onLoadMore = onLoadMore,
-                onSaveContext = onSaveContext,
-                onEnrich = onEnrich
-            )
+            ) {
+                if (selectedTab == 0) {
+                    WalletScreen(
+                        accounts = accounts,
+                        totalBalance = totalBalance,
+                        isBalanceVisible = isBalanceVisible,
+                        onToggleBalanceVisibility = { isBalanceVisible = !isBalanceVisible },
+                        onUpdateAccount = { updated ->
+                            scope.launch { database.accountDao().updateAccount(updated) }
+                        }
+                    )
+                } else {
+                    TransactionsScreen(
+                        hasPermissions = hasPermissions,
+                        transactions = transactions,
+                        isRefreshing = isRefreshing,
+                        directionFilter = directionFilter,
+                        onDirectionFilterChange = { directionFilter = it },
+                        providerFilter = providerFilter,
+                        onProviderFilterChange = { providerFilter = it },
+                        onRequestPermission = {
+                            val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            launcher.launch(permissions.toTypedArray())
+                        },
+                        onRefresh = onRefresh,
+                        onLoadMore = onLoadMore,
+                        onSaveContext = onSaveContext,
+                        onEnrich = onEnrich
+                    )
+                }
+            }
         }
     )
 }

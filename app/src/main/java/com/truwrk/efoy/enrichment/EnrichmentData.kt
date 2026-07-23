@@ -6,6 +6,7 @@ data class EnrichmentData(
     val beneficiaryName: String? = null,
     val payerName: String? = null,
     val receiverName: String? = null,
+    val customerName: String? = null,
     val transactionNumber: String? = null,
     val transactionType: String? = null,
     val sourceAccount: String? = null,

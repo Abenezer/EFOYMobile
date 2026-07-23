@@ -107,6 +107,12 @@ class EnrichmentWorker(
                     transactionDao.updateTransaction(updatedTransaction)
                     Log.d("EnrichmentWorker", "Enriched transaction $transactionId: reason=${enrichmentData.reason}")
                     
+                    // Re-link to account with enriched data
+                    com.truwrk.efoy.data.AccountManager(applicationContext).matchAndLinkTransaction(
+                        transactionId = transactionId,
+                        ownerName = enrichmentData.customerName
+                    )
+
                     // Trigger notification for context capture
                     com.truwrk.efoy.notification.NotificationHelper.showContextNotification(applicationContext, updatedTransaction)
 

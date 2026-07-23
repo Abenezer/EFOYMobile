@@ -77,6 +77,9 @@ class SmsReceiver : BroadcastReceiver() {
 
                 Log.d("SmsReceiver", "SUCCESS: Saved transaction ${parsedSms.transactionNumber}")
 
+                // Link to account
+                com.truwrk.efoy.data.AccountManager(context).matchAndLinkTransaction(transactionId.toInt())
+
                 // Trigger Enrichment Stage if URL is present
                 if (transaction.receiptUrl != null) {
                     val constraints = Constraints.Builder()

@@ -457,7 +457,7 @@ fun TransactionItem(
         ) {
             Text(
                 text = dominantText,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (hasNote || hasReason) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (hasNote || hasReason) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
                 modifier = Modifier.weight(1f),

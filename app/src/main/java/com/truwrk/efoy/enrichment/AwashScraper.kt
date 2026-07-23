@@ -51,6 +51,7 @@ object AwashScraper {
                 beneficiaryName = receiverName,
                 payerName = dataMap["Sender Name"],
                 receiverName = receiverName,
+                customerName = dataMap["Customer Name"],
                 transactionNumber = dataMap["Transaction ID"],
                 transactionType = dataMap["Transaction Type"],
                 sourceAccount = dataMap["Source Account"] ?: dataMap["Sender Account"],

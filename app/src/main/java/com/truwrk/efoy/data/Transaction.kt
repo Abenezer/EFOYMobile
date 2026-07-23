@@ -10,12 +10,14 @@ import androidx.room3.PrimaryKey
         Index(value = ["transactionNumber"], unique = true),
         Index(value = ["receiptUrl"], unique = true),
         Index(value = ["timestamp"]),
-        Index(value = ["transactionDate"])
+        Index(value = ["transactionDate"]),
+        Index(value = ["accountId"])
     ]
 )
 data class Transaction(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
+    val accountId: Int? = null,
     val amount: Double,
     val serviceFee: Double = 0.0,
     val currency: String = "ETB",
