@@ -63,7 +63,7 @@ class SmsReceiver : BroadcastReceiver() {
                     payerName = parsedSms.payerName,
                     receiverName = parsedSms.receiverName,
                     reason = parsedSms.reason,
-                    transactionDate = parsedSms.transactionDate,
+                    transactionDate = parsedSms.transactionDate ?: timestamp,
                     transactionType = parsedSms.transactionType,
                     rawMessage = rawMessage,
                     timestamp = timestamp

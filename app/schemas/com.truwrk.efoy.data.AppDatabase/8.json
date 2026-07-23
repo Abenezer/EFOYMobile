@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "89780272c4b359f1bbb11902f6a0e01a",
+    "identityHash": "538efc8e88425c75c6a3252e8d0089c7",
     "entities": [
       {
         "tableName": "transactions",
@@ -146,6 +146,24 @@
             ],
             "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_transactions_receiptUrl` ON `${TABLE_NAME}` (`receiptUrl`)"
+          },
+          {
+            "name": "index_transactions_timestamp",
+            "unique": false,
+            "columnNames": [
+              "timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_timestamp` ON `${TABLE_NAME}` (`timestamp`)"
+          },
+          {
+            "name": "index_transactions_transactionDate",
+            "unique": false,
+            "columnNames": [
+              "transactionDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_transactionDate` ON `${TABLE_NAME}` (`transactionDate`)"
           }
         ]
       },
@@ -193,6 +211,17 @@
             "id"
           ]
         },
+        "indices": [
+          {
+            "name": "index_transaction_contexts_transactionId",
+            "unique": false,
+            "columnNames": [
+              "transactionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transaction_contexts_transactionId` ON `${TABLE_NAME}` (`transactionId`)"
+          }
+        ],
         "foreignKeys": [
           {
             "table": "transactions",
@@ -210,7 +239,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '89780272c4b359f1bbb11902f6a0e01a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '538efc8e88425c75c6a3252e8d0089c7')"
     ]
   }
 }

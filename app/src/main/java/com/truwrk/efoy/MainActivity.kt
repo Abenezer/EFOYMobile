@@ -152,17 +152,17 @@ fun MainScreen() {
     }
 
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                focusManager.clearFocus()
-            },
+        modifier = Modifier.fillMaxSize(),
         content = { innerPadding: PaddingValues ->
             TransactionsScreen(
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        focusManager.clearFocus()
+                    },
                 hasPermissions = hasPermissions,
                 transactions = transactions,
                 isRefreshing = isRefreshing,

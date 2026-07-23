@@ -46,7 +46,10 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +66,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.truwrk.efoy.data.TransactionWithContext
 import com.truwrk.efoy.util.DateTimeUtils
 import java.text.SimpleDateFormat
@@ -85,6 +92,10 @@ fun TransactionsScreen(
     var directionFilter by remember { mutableStateOf("All") }
     var providerFilter by remember { mutableStateOf("ALL") }
     var expanded by remember { mutableStateOf(false) }
+    
+    var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
+    val sheetState = rememberModalBottomSheetState()
+    val scope = rememberCoroutineScope()
 
     val filteredTransactions = remember(transactions, directionFilter, providerFilter) {
         transactions.filter { item ->
@@ -187,7 +198,29 @@ fun TransactionsScreen(
                 onSaveContext = onSaveContext,
                 onLoadMore = onLoadMore,
                 onRefresh = onRefresh,
-                onEnrich = onEnrich
+                onEnrich = onEnrich,
+                onEditTransaction = { selectedTransactionForEdit = it }
+            )
+        }
+    }
+
+    if (selectedTransactionForEdit != null) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedTransactionForEdit = null },
+            sheetState = sheetState
+        ) {
+            TransactionEditBottomSheet(
+                item = selectedTransactionForEdit!!,
+                onSaveContext = { id, cat, note ->
+                    onSaveContext(id, cat, note)
+                },
+                onDismiss = {
+                    scope.launch { sheetState.hide() }.invokeOnCompletion {
+                        if (!sheetState.isVisible) {
+                            selectedTransactionForEdit = null
+                        }
+                    }
+                }
             )
         }
     }
@@ -199,7 +232,8 @@ fun TransactionList(
     onSaveContext: (Int, String?, String?) -> Unit,
     onLoadMore: () -> Unit,
     onRefresh: () -> Unit,
-    onEnrich: (Int) -> Unit
+    onEnrich: (Int) -> Unit,
+    onEditTransaction: (TransactionWithContext) -> Unit
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         if (transactions.isEmpty()) {
@@ -222,7 +256,7 @@ fun TransactionList(
             }
         } else {
             items(items = transactions, key = { it.transaction.id }) { item ->
-                TransactionItem(item, onSaveContext, onEnrich)
+                TransactionItem(item, onEnrich, onEditTransaction)
                 HorizontalDivider()
             }
             item {
@@ -241,26 +275,69 @@ fun TransactionList(
     }
 }
 
+@Composable
+fun CategoryChips(
+    direction: String,
+    selectedCategory: String?,
+    onCategorySelected: (String) -> Unit
+) {
+    val categories = remember(direction) {
+        if (direction == "OUT") {
+            listOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "💼 Business", "🏠 Home", "🔌 Bills", "📦 Other")
+        } else {
+            listOf("💰 Income", "💸 Transfer", "📦 Other")
+        }
+    }
+
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp)
+    ) {
+        items(categories) { category ->
+            SuggestionChip(
+                onClick = { onCategorySelected(category) },
+                label = { Text(category, style = MaterialTheme.typography.labelSmall) },
+                border = if (selectedCategory == category) {
+                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                } else {
+                    null
+                }
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TransactionItem(
     item: TransactionWithContext,
-    onSaveContext: (Int, String?, String?) -> Unit,
-    onEnrich: (Int) -> Unit
+    onEnrich: (Int) -> Unit,
+    onEditTransaction: (TransactionWithContext) -> Unit
 ) {
     val transaction = item.transaction
     val context = item.context
 
-    var isEditingNote by remember { mutableStateOf(false) }
-    var noteText by remember(context?.textNote) { mutableStateOf(context?.textNote ?: "") }
-    var hadFocus by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
+    val displayDate = remember(transaction.transactionDate, transaction.timestamp) {
+        DateTimeUtils.formatToShort(transaction.transactionDate ?: transaction.timestamp)
+    }
+
+    val partyNameDisplay = remember(transaction.direction, transaction.scrapedMerchantName, transaction.receiverName, transaction.payerName) {
+        if (transaction.direction == "OUT") {
+            transaction.scrapedMerchantName ?: transaction.receiverName
+        } else {
+            transaction.payerName
+        }
+    }
+
     val haptics = LocalHapticFeedback.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onEditTransaction(item) }
             .padding(vertical = 8.dp)
     ) {
         Row(
@@ -279,20 +356,14 @@ fun TransactionItem(
                 )
             }
             
-            val displayDate = DateTimeUtils.formatToShort(transaction.transactionDate ?: transaction.timestamp)
+            val displayDate = displayDate
             Text(
-                text = displayDate,
+                text = displayDate ?: "",
                 style = MaterialTheme.typography.labelSmall
             )
         }
 
         Spacer(modifier = Modifier.height(4.dp))
-
-        val partyName = if (transaction.direction == "OUT") {
-            transaction.scrapedMerchantName ?: transaction.receiverName
-        } else {
-            transaction.payerName
-        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -300,9 +371,9 @@ fun TransactionItem(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                if (!partyName.isNullOrBlank()) {
+                if (!partyNameDisplay.isNullOrBlank()) {
                     Text(
-                        text = partyName,
+                        text = partyNameDisplay,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -368,94 +439,138 @@ fun TransactionItem(
             }
         }
 
-        // Category Selection
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val categories = if (transaction.direction == "OUT") {
-                listOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "💼 Business", "🏠 Home", "🔌 Bills", "📦 Other")
-            } else {
-                listOf("💰 Income", "💸 Transfer", "📦 Other")
-            }
-            categories.forEach { category ->
-                SuggestionChip(
-                    onClick = { onSaveContext(transaction.id, category, null) },
-                    label = { Text(category, style = MaterialTheme.typography.labelSmall) },
-                    border = if (context?.assignedCategory == category) {
-                        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                    } else {
-                        null
-                    }
-                )
-            }
-        }
-
-        // Note section
-        if (isEditingNote) {
-            OutlinedTextField(
-                value = noteText,
-                onValueChange = { noteText = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
-                            hadFocus = true
-                        }
-                        // Save on blur only if it previously had focus
-                        if (!focusState.isFocused && hadFocus) {
-                            onSaveContext(transaction.id, null, noteText)
-                            isEditingNote = false
-                            hadFocus = false
-                        }
-                    },
-                label = { Text("Add note") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        onSaveContext(transaction.id, null, noteText)
-                        isEditingNote = false
-                        focusManager.clearFocus()
-                    }
-                ),
-                trailingIcon = {
-                    IconButton(onClick = {
-                        onSaveContext(transaction.id, null, noteText)
-                        isEditingNote = false
-                        focusManager.clearFocus()
-                    }) {
-                        Icon(imageVector = Icons.Default.Check, contentDescription = "Save Note")
-                    }
+        if (context != null && (context.assignedCategory != null || context.textNote != null)) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (context.assignedCategory != null) {
+                    SuggestionChip(
+                        onClick = { onEditTransaction(item) },
+                        label = { Text(context.assignedCategory, style = MaterialTheme.typography.labelSmall) },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    )
                 }
-            )
-            LaunchedEffect(Unit) {
-                focusRequester.requestFocus()
+                if (context.textNote != null) {
+                    Text(
+                        text = context.textNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         } else {
+            // Add a "Add Note" suggestion if nothing is set
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
-                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { isEditingNote = true }
-                    .padding(vertical = 4.dp)
+                    .clickable { onEditTransaction(item) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = context?.textNote ?: "Add note...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (context?.textNote == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
                 Icon(
-                    imageVector = if (context?.textNote == null) Icons.Default.Add else Icons.Default.Edit,
-                    contentDescription = "Edit Note",
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add Note",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.outline
                 )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Add note or category",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
             }
+        }
+    }
+}
+
+@Composable
+fun TransactionEditBottomSheet(
+    item: TransactionWithContext,
+    onSaveContext: (Int, String?, String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val transaction = item.transaction
+    val context = item.context
+    
+    var noteText by remember(context?.textNote) { mutableStateOf(context?.textNote ?: "") }
+    val focusManager = LocalFocusManager.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .padding(bottom = 32.dp)
+    ) {
+        Text(
+            text = "Edit Transaction",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        Text(
+            text = "Category",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        
+        CategoryChips(
+            direction = transaction.direction,
+            selectedCategory = context?.assignedCategory,
+            onCategorySelected = { onSaveContext(transaction.id, it, null) }
+        )
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        Text(
+            text = "Note",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        OutlinedTextField(
+            value = noteText,
+            onValueChange = { noteText = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Add note") },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    onSaveContext(transaction.id, null, noteText)
+                    focusManager.clearFocus()
+                }
+            ),
+            trailingIcon = {
+                IconButton(onClick = {
+                    onSaveContext(transaction.id, null, noteText)
+                    focusManager.clearFocus()
+                }) {
+                    Icon(imageVector = Icons.Default.Check, contentDescription = "Save Note")
+                }
+            }
+        )
+        
+        Spacer(modifier = Modifier.height(24.dp))
+        
+        Button(
+            onClick = {
+                onSaveContext(transaction.id, null, noteText)
+                onDismiss()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Done")
         }
     }
 }

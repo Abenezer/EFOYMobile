@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TransactionDao {
-    @Query("SELECT * FROM transactions ORDER BY COALESCE(transactionDate, timestamp) DESC")
+    @Query("SELECT * FROM transactions ORDER BY transactionDate DESC, timestamp DESC")
     fun getAllTransactions(): Flow<List<Transaction>>
 
-    @Query("SELECT * FROM transactions ORDER BY COALESCE(transactionDate, timestamp) DESC")
+    @Query("SELECT * FROM transactions ORDER BY transactionDate DESC, timestamp DESC")
     fun getAllTransactionsWithContext(): Flow<List<TransactionWithContext>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

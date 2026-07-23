@@ -8,7 +8,9 @@ import androidx.room3.PrimaryKey
     tableName = "transactions",
     indices = [
         Index(value = ["transactionNumber"], unique = true),
-        Index(value = ["receiptUrl"], unique = true)
+        Index(value = ["receiptUrl"], unique = true),
+        Index(value = ["timestamp"]),
+        Index(value = ["transactionDate"])
     ]
 )
 data class Transaction(

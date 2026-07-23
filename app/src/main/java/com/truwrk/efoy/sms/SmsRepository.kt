@@ -69,7 +69,7 @@ class SmsRepository(private val context: Context) {
                         payerName = parsedSms.payerName,
                         receiverName = parsedSms.receiverName,
                         reason = parsedSms.reason,
-                        transactionDate = parsedSms.transactionDate,
+                        transactionDate = parsedSms.transactionDate ?: timestamp,
                         transactionType = parsedSms.transactionType,
                         rawMessage = body,
                         timestamp = timestamp
