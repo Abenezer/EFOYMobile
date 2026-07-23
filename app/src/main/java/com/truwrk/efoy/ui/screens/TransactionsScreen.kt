@@ -1,14 +1,17 @@
 package com.truwrk.efoy.ui.screens
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,65 +19,57 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.core.net.toUri
 import com.truwrk.efoy.data.TransactionWithContext
 import com.truwrk.efoy.util.DateTimeUtils
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.truwrk.efoy.util.StringUtils.toProperCase
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -195,12 +190,10 @@ fun TransactionsScreen(
         ) {
             TransactionList(
                 transactions = filteredTransactions,
-                onSaveContext = onSaveContext,
                 onLoadMore = onLoadMore,
                 onRefresh = onRefresh,
-                onEnrich = onEnrich,
-                onEditTransaction = { selectedTransactionForEdit = it }
-            )
+                onEnrich = onEnrich
+            ) { selectedTransactionForEdit = it }
         }
     }
 
@@ -229,7 +222,6 @@ fun TransactionsScreen(
 @Composable
 fun TransactionList(
     transactions: List<TransactionWithContext>,
-    onSaveContext: (Int, String?, String?) -> Unit,
     onLoadMore: () -> Unit,
     onRefresh: () -> Unit,
     onEnrich: (Int) -> Unit,
@@ -276,6 +268,23 @@ fun TransactionList(
 }
 
 @Composable
+fun PlatformBadge(platform: String) {
+    val textColor = when (platform.uppercase()) {
+        "CBE" -> Color(0xFF8E24AA)
+        "TELEBIRR" -> Color(0xFF388E3C)
+        "AWASH" -> Color(0xFF1976D2)
+        else -> MaterialTheme.colorScheme.secondary
+    }
+
+    Text(
+        text = platform.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = textColor
+    )
+}
+
+@Composable
 fun CategoryChips(
     direction: String,
     selectedCategory: String?,
@@ -283,18 +292,24 @@ fun CategoryChips(
 ) {
     val categories = remember(direction) {
         if (direction == "OUT") {
-            listOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "💼 Business", "🏠 Home", "🔌 Bills", "📦 Other")
+            listOf(
+                "🍔 Food", "🚖 Transport", "🛒 Shopping", "🏥 Medical",
+                "🎬 Entertainment", "💸 Transfer", "💼 Business", "🏠 Home",
+                "🔌 Bills", "📦 Other"
+            )
         } else {
-            listOf("💰 Income", "💸 Transfer", "📦 Other")
+            listOf("💰 Income", "💼 Salary", "🤝 Loan", "💸 Transfer", "📦 Other")
         }
     }
 
-    LazyRow(
+    LazyHorizontalGrid(
+        rows = GridCells.Fixed(2),
         modifier = Modifier
             .fillMaxWidth()
+            .height(88.dp)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(categories) { category ->
             SuggestionChip(
@@ -324,7 +339,12 @@ fun TransactionItem(
         DateTimeUtils.formatToShort(transaction.transactionDate ?: transaction.timestamp)
     }
 
-    val partyNameDisplay = remember(transaction.direction, transaction.scrapedMerchantName, transaction.receiverName, transaction.payerName) {
+    val partyNameDisplay = remember(
+        transaction.direction,
+        transaction.scrapedMerchantName,
+        transaction.receiverName,
+        transaction.payerName
+    ) {
         if (transaction.direction == "OUT") {
             transaction.scrapedMerchantName ?: transaction.receiverName
         } else {
@@ -334,72 +354,105 @@ fun TransactionItem(
 
     val haptics = LocalHapticFeedback.current
 
+    val hasNote = !context?.textNote.isNullOrBlank()
+    val hasReason = !transaction.reason.isNullOrBlank()
+
+    val dominantText = remember(context?.textNote, transaction.reason) {
+        val note = context?.textNote
+        val reason = transaction.reason
+        when {
+            !note.isNullOrBlank() -> note.toProperCase()
+            !reason.isNullOrBlank() -> reason
+            else -> "What was this for?"
+        }
+    }
+
+    val secondaryText = remember(context?.textNote, transaction.reason, partyNameDisplay) {
+        val note = context?.textNote
+        val reason = transaction.reason
+        buildString {
+            if (!note.isNullOrBlank() && !reason.isNullOrBlank()) {
+                append(reason)
+                if (!partyNameDisplay.isNullOrBlank()) append(" • ")
+            }
+            if (!partyNameDisplay.isNullOrBlank()) {
+                append(partyNameDisplay)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onEditTransaction(item) }
-            .padding(vertical = 8.dp)
+            .padding(vertical = 12.dp, horizontal = 4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column {
                 Text(
                     text = "${if (transaction.direction == "OUT") "-" else "+"}${transaction.amount} ${transaction.currency}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = if (transaction.direction == "OUT") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (transaction.direction == "OUT") MaterialTheme.colorScheme.error else Color(0xFF388E3C)
                 )
-                Text(
-                    text = "${transaction.platform} | ${transaction.direction}",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PlatformBadge(transaction.platform)
+                    if (context?.assignedCategory != null) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            Text(
+                                text = context.assignedCategory,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
             }
-            
-            val displayDate = displayDate
             Text(
-                text = displayDate ?: "",
-                style = MaterialTheme.typography.labelSmall
+                text = displayDate,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                if (!partyNameDisplay.isNullOrBlank()) {
-                    Text(
-                        text = partyNameDisplay,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                if (!transaction.reason.isNullOrBlank()) {
-                    Text(
-                        text = transaction.reason,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
+            Text(
+                text = dominantText,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = if (hasNote || hasReason) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (hasNote || hasReason) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
 
             if (!transaction.receiptUrl.isNullOrBlank()) {
                 val currentContext = LocalContext.current
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Surface(
+                    Surface(
                         shape = MaterialTheme.shapes.extraLarge,
-                        color = androidx.compose.ui.graphics.Color.Transparent,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(28.dp)
                             .combinedClickable(
                                 onClick = {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(transaction.receiptUrl))
+                                    val intent = Intent(Intent.ACTION_VIEW, transaction.receiptUrl.toUri())
                                     currentContext.startActivity(intent)
                                 },
                                 onLongClick = {
@@ -409,7 +462,7 @@ fun TransactionItem(
                             )
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -425,12 +478,12 @@ fun TransactionItem(
                         Spacer(modifier = Modifier.width(4.dp))
                         IconButton(
                             onClick = { onEnrich(transaction.id) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Enrich",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(14.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -439,51 +492,38 @@ fun TransactionItem(
             }
         }
 
-        if (context != null && (context.assignedCategory != null || context.textNote != null)) {
-            Spacer(modifier = Modifier.height(4.dp))
+        if (secondaryText.isNotEmpty()) {
+            Text(
+                text = secondaryText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+
+        if (!hasNote || context?.assignedCategory == null) {
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (context.assignedCategory != null) {
-                    SuggestionChip(
-                        onClick = { onEditTransaction(item) },
-                        label = { Text(context.assignedCategory, style = MaterialTheme.typography.labelSmall) },
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                    )
-                }
-                if (context.textNote != null) {
-                    Text(
-                        text = context.textNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        } else {
-            // Add a "Add Note" suggestion if nothing is set
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .alpha(0.8f)
                     .clickable { onEditTransaction(item) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = "Add Note",
-                    modifier = Modifier.size(16.dp),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.outline
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Add note or category",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = when {
+                        !hasNote && context?.assignedCategory == null -> "Add note & category"
+                        !hasNote -> "Add a note"
+                        else -> "Assign category"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline
                 )
             }
@@ -499,9 +539,14 @@ fun TransactionEditBottomSheet(
 ) {
     val transaction = item.transaction
     val context = item.context
-    
+
     var noteText by remember(context?.textNote) { mutableStateOf(context?.textNote ?: "") }
+    var selectedCategory by remember(context?.assignedCategory) { mutableStateOf(context?.assignedCategory) }
     val focusManager = LocalFocusManager.current
+
+    val displayDate = remember(transaction.transactionDate, transaction.timestamp) {
+        DateTimeUtils.formatToShort(transaction.transactionDate ?: transaction.timestamp)
+    }
 
     Column(
         modifier = Modifier
@@ -509,14 +554,59 @@ fun TransactionEditBottomSheet(
             .padding(16.dp)
             .padding(bottom = 32.dp)
     ) {
-        Text(
-            text = "Edit Transaction",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        
+        // Transaction Details Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column {
+                Text(
+                    text = "${if (transaction.direction == "OUT") "Sent" else "Received"} ${transaction.amount} ${transaction.currency}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (transaction.direction == "OUT") MaterialTheme.colorScheme.error else Color(0xFF388E3C)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PlatformBadge(transaction.platform)
+                    if (transaction.balanceAfter != null) {
+                        Text(
+                            text = " • Balance: ${transaction.balanceAfter} ${transaction.currency}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(
+                text = displayDate,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+
+            if (transaction.serviceFee > 0) {
+                Text(
+                    text = "Fee: ${transaction.serviceFee} ${transaction.currency}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+
+            if (!transaction.reason.isNullOrBlank()) {
+                Text(
+                    text = "Reason: ${transaction.reason}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         Text(
             text = "Category",
             style = MaterialTheme.typography.titleMedium,
@@ -525,8 +615,11 @@ fun TransactionEditBottomSheet(
         
         CategoryChips(
             direction = transaction.direction,
-            selectedCategory = context?.assignedCategory,
-            onCategorySelected = { onSaveContext(transaction.id, it, null) }
+            selectedCategory = selectedCategory,
+            onCategorySelected = {
+                selectedCategory = it
+                onSaveContext(transaction.id, it, null)
+            }
         )
         
         Spacer(modifier = Modifier.height(16.dp))
@@ -549,28 +642,18 @@ fun TransactionEditBottomSheet(
                 onDone = {
                     onSaveContext(transaction.id, null, noteText)
                     focusManager.clearFocus()
+                    onDismiss()
                 }
             ),
             trailingIcon = {
                 IconButton(onClick = {
                     onSaveContext(transaction.id, null, noteText)
                     focusManager.clearFocus()
+                    onDismiss()
                 }) {
                     Icon(imageVector = Icons.Default.Check, contentDescription = "Save Note")
                 }
             }
         )
-        
-        Spacer(modifier = Modifier.height(24.dp))
-        
-        Button(
-            onClick = {
-                onSaveContext(transaction.id, null, noteText)
-                onDismiss()
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Done")
-        }
     }
 }

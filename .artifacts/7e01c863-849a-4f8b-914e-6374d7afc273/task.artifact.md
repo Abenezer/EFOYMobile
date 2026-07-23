@@ -1,0 +1,11 @@
+- [x] Update `CategoryChips` with new categories and two-row layout
+- [x] Update `TransactionEditBottomSheet` to remove title and add transaction details header
+- [x] Make category list horizontally scrollable with 2 rows
+- [x] Fix category selection indicator (local state)
+- [x] Remove "Done" button and dismiss panel on note save
+- [x] Add platform badges/chips to transaction list and edit panel
+- [x] Tweak platform badge placement (below amount) and colors (text-only, TeleBirr=Green, Awash=Blue)
+- [x] Show account balance next to platform badge in detail panel
+- [x] Change incoming transaction amount color to Green (0xFF388E3C)
+- [x] Move category display to the platform row in transaction list
+- [ ] Verify changes
