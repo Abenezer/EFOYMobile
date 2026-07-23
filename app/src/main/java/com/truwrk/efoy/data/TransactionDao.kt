@@ -1,5 +1,6 @@
 package com.truwrk.efoy.data
 
+import androidx.paging.PagingSource
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
@@ -13,8 +14,22 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY transactionDate DESC, timestamp DESC")
     fun getAllTransactions(): Flow<List<Transaction>>
 
+    @RoomTransaction
     @Query("SELECT * FROM transactions ORDER BY transactionDate DESC, timestamp DESC")
     fun getAllTransactionsWithContext(): Flow<List<TransactionWithContext>>
+
+    @RoomTransaction
+    @Query("SELECT * FROM transactions ORDER BY transactionDate DESC, timestamp DESC")
+    fun getTransactionsPaged(): PagingSource<Int, TransactionWithContext>
+
+    @RoomTransaction
+    @Query("""
+        SELECT * FROM transactions 
+        WHERE (:direction IS NULL OR direction = :direction)
+        AND (:platform IS NULL OR platform = :platform)
+        ORDER BY transactionDate DESC, timestamp DESC
+    """)
+    fun getFilteredTransactionsPaged(direction: String?, platform: String?): PagingSource<Int, TransactionWithContext>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(transaction: Transaction): Long

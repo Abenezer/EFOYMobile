@@ -1,13 +1,24 @@
 package com.truwrk.efoy.data
 
 import android.content.Context
+import androidx.room3.AutoMigration
+import androidx.room3.DaoReturnTypeConverters
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 
-@Database(entities = [Transaction::class, TransactionContext::class], version = 9)
+@Database(
+    entities = [Transaction::class, TransactionContext::class],
+    version = 10,
+    autoMigrations = [
+        AutoMigration(from = 9, to = 10)
+    ],
+    exportSchema = true
+)
+@DaoReturnTypeConverters(PagingSourceDaoReturnTypeConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
@@ -25,7 +36,6 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
-                .fallbackToDestructiveMigration() // Simple for early development
                 .build()
                 INSTANCE = instance
                 instance

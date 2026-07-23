@@ -1,0 +1,4 @@
+- [x] Update `AppDatabase.kt` with auto-migration
+- [x] Fix PagingSource return type issue in `AppDatabase.kt`
+- [x] Add `@Transaction` to relation queries in `TransactionDao.kt`
+- [x] Verify build

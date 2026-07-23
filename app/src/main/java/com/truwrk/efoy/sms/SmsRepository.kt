@@ -11,11 +11,11 @@ import kotlinx.coroutines.withContext
 class SmsRepository(private val context: Context) {
     private val database = AppDatabase.getDatabase(context)
 
-    suspend fun syncRecentSms(limit: Int = 5): List<Long> {
+    suspend fun syncRecentSms(limit: Int = 20): List<Long> {
         return fetchAndSaveSms(limit = limit)
     }
 
-    suspend fun loadMoreSms(beforeTimestamp: Long, limit: Int = 10): List<Long> {
+    suspend fun loadMoreSms(beforeTimestamp: Long, limit: Int = 20): List<Long> {
         return fetchAndSaveSms(beforeTimestamp = beforeTimestamp, limit = limit)
     }
 

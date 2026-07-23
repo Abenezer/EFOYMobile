@@ -49,11 +49,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -66,9 +68,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
 import com.truwrk.efoy.data.TransactionWithContext
 import com.truwrk.efoy.util.DateTimeUtils
 import com.truwrk.efoy.util.StringUtils.toProperCase
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,37 +83,32 @@ import kotlinx.coroutines.launch
 fun TransactionsScreen(
     modifier: Modifier = Modifier,
     hasPermissions: Boolean,
-    transactions: List<TransactionWithContext>,
+    transactions: LazyPagingItems<TransactionWithContext>,
     isRefreshing: Boolean,
+    directionFilter: String,
+    onDirectionFilterChange: (String) -> Unit,
+    providerFilter: String,
+    onProviderFilterChange: (String) -> Unit,
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onSaveContext: (Int, String?, String?) -> Unit,
     onEnrich: (Int) -> Unit
 ) {
-    var directionFilter by remember { mutableStateOf("All") }
-    var providerFilter by remember { mutableStateOf("ALL") }
     var expanded by remember { mutableStateOf(false) }
     
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
 
-    val filteredTransactions = remember(transactions, directionFilter, providerFilter) {
-        transactions.filter { item ->
-            val matchesDirection = when (directionFilter) {
-                "In" -> item.transaction.direction == "IN"
-                "Out" -> item.transaction.direction == "OUT"
-                else -> true
+    // Automatically trigger onLoadMore when we reach the end of the database paging
+    LaunchedEffect(transactions.loadState) {
+        snapshotFlow { transactions.loadState.append }
+            .filter { it is LoadState.NotLoading && it.endOfPaginationReached }
+            .distinctUntilChanged()
+            .collect {
+                onLoadMore()
             }
-            val matchesProvider = when (providerFilter) {
-                "CBE" -> item.transaction.platform == "CBE"
-                "TeleBirr" -> item.transaction.platform == "TELEBIRR"
-                "Awash" -> item.transaction.platform == "AWASH"
-                else -> true
-            }
-            matchesDirection && matchesProvider
-        }
     }
 
     Column(modifier = modifier.padding(16.dp)) {
@@ -130,12 +132,12 @@ fun TransactionsScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clickable { directionFilter = option }
+                            .clickable { onDirectionFilterChange(option) }
                             .padding(end = 8.dp)
                     ) {
                         RadioButton(
                             selected = directionFilter == option,
-                            onClick = { directionFilter = option }
+                            onClick = { onDirectionFilterChange(option) }
                         )
                         Text(
                             text = option,
@@ -168,7 +170,7 @@ fun TransactionsScreen(
                         DropdownMenuItem(
                             text = { Text(selectionOption) },
                             onClick = {
-                                providerFilter = selectionOption
+                                onProviderFilterChange(selectionOption)
                                 expanded = false
                             }
                         )
@@ -178,7 +180,7 @@ fun TransactionsScreen(
         }
 
         Text(
-            text = "Recent Transactions (${filteredTransactions.size})",
+            text = "Transactions",
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.padding(vertical = 8.dp)
         )
@@ -189,8 +191,7 @@ fun TransactionsScreen(
             modifier = Modifier.weight(1f)
         ) {
             TransactionList(
-                transactions = filteredTransactions,
-                onLoadMore = onLoadMore,
+                transactions = transactions,
                 onRefresh = onRefresh,
                 onEnrich = onEnrich
             ) { selectedTransactionForEdit = it }
@@ -221,14 +222,13 @@ fun TransactionsScreen(
 
 @Composable
 fun TransactionList(
-    transactions: List<TransactionWithContext>,
-    onLoadMore: () -> Unit,
+    transactions: LazyPagingItems<TransactionWithContext>,
     onRefresh: () -> Unit,
     onEnrich: (Int) -> Unit,
     onEditTransaction: (TransactionWithContext) -> Unit
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        if (transactions.isEmpty()) {
+        if (transactions.itemCount == 0 && transactions.loadState.refresh is LoadState.NotLoading) {
             item {
                 Column(
                     modifier = Modifier.fillParentMaxSize(),
@@ -247,21 +247,45 @@ fun TransactionList(
                 }
             }
         } else {
-            items(items = transactions, key = { it.transaction.id }) { item ->
-                TransactionItem(item, onEnrich, onEditTransaction)
-                HorizontalDivider()
+            items(
+                count = transactions.itemCount,
+                key = transactions.itemKey { it.transaction.id }
+            ) { index ->
+                val item = transactions[index]
+                if (item != null) {
+                    TransactionItem(item, onEnrich, onEditTransaction)
+                    HorizontalDivider()
+                }
             }
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    OutlinedButton(onClick = onLoadMore) {
-                        Text("Fetch More")
+
+            when (val appendState = transactions.loadState.append) {
+                is LoadState.Loading -> {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
                     }
                 }
+                is LoadState.Error -> {
+                    item {
+                        OutlinedButton(
+                            onClick = { transactions.retry() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Text("Retry loading more")
+                        }
+                    }
+                }
+                else -> {}
             }
         }
     }

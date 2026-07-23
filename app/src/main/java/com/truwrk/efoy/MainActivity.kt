@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.content.ContextCompat
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.work.Constraints
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -60,13 +62,37 @@ fun MainScreen() {
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
+    var directionFilter by remember { mutableStateOf("All") }
+    var providerFilter by remember { mutableStateOf("ALL") }
+
     var isRefreshing by remember { mutableStateOf(false) }
 
-    // Observe transactions with a remembered flow for stability
-    val transactions by remember(database) {
-        database.transactionDao().getAllTransactionsWithContext()
-            .onEach { Log.d("MainActivity", "Flow emitted ${it.size} transactions") }
-    }.collectAsState(initial = emptyList())
+    // Observe transactions with Paging 3
+    val pager = remember(database, directionFilter, providerFilter) {
+        Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                enablePlaceholders = false,
+                prefetchDistance = 5
+            ),
+            pagingSourceFactory = {
+                val dir = when (directionFilter) {
+                    "In" -> "IN"
+                    "Out" -> "OUT"
+                    else -> null
+                }
+                val plat = when (providerFilter) {
+                    "CBE" -> "CBE"
+                    "TeleBirr" -> "TELEBIRR"
+                    "Awash" -> "AWASH"
+                    else -> null
+                }
+                database.transactionDao().getFilteredTransactionsPaged(dir, plat)
+            }
+        )
+    }
+
+    val transactions = pager.flow.collectAsLazyPagingItems()
 
     var hasPermissions by remember {
         mutableStateOf(
@@ -99,6 +125,7 @@ fun MainScreen() {
                 isRefreshing = true
                 smsRepository.syncRecentSms()
                 isRefreshing = false
+                transactions.refresh()
             }
             Unit
         }
@@ -107,9 +134,12 @@ fun MainScreen() {
     val onLoadMore = remember(transactions, scope, smsRepository) {
         {
             scope.launch {
-                val lastTimestamp = transactions.lastOrNull()?.transaction?.timestamp
+                // Find the last transaction in the paged list to get its timestamp
+                val lastItem = if (transactions.itemCount > 0) transactions[transactions.itemCount - 1] else null
+                val lastTimestamp = lastItem?.transaction?.timestamp
                 if (lastTimestamp != null) {
                     smsRepository.loadMoreSms(beforeTimestamp = lastTimestamp)
+                    // Room will automatically invalidate the PagingSource and refresh the list
                 }
             }
             Unit
@@ -166,6 +196,10 @@ fun MainScreen() {
                 hasPermissions = hasPermissions,
                 transactions = transactions,
                 isRefreshing = isRefreshing,
+                directionFilter = directionFilter,
+                onDirectionFilterChange = { directionFilter = it },
+                providerFilter = providerFilter,
+                onProviderFilterChange = { providerFilter = it },
                 onRequestPermission = {
                     val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
