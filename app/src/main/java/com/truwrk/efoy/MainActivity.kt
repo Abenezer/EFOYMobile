@@ -12,32 +12,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -47,12 +36,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.paging.Pager
@@ -69,8 +56,9 @@ import com.truwrk.efoy.enrichment.EnrichmentWorker
 import com.truwrk.efoy.sms.SmsRepository
 import com.truwrk.efoy.ui.screens.TransactionsScreen
 import com.truwrk.efoy.ui.screens.WalletScreen
+import com.truwrk.efoy.ui.theme.BottomBarDark
+import com.truwrk.efoy.ui.theme.BottomBarLight
 import com.truwrk.efoy.ui.theme.EfoyTheme
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -102,6 +90,38 @@ fun MainScreen() {
     var providerFilter by remember { mutableStateOf("ALL") }
 
     var isRefreshing by remember { mutableStateOf(false) }
+
+    var searchQuery by remember { mutableStateOf("") }
+
+    var dateFrom by remember { mutableStateOf<Long?>(null) }
+    var dateTo by remember { mutableStateOf<Long?>(null) }
+
+    val allTransactions by database.transactionDao().getAllTransactionsWithContext()
+        .collectAsState(initial = emptyList())
+
+    val searchFilteredTransactions = remember(allTransactions, searchQuery, dateFrom, dateTo) {
+        if (searchQuery.isBlank() && dateFrom == null && dateTo == null) emptyList()
+        else allTransactions.filter { tx ->
+            val matchesSearch = searchQuery.isBlank() || run {
+                val q = searchQuery.trim().lowercase()
+                tx.transaction.reason?.lowercase()?.contains(q) == true ||
+                tx.context?.textNote?.lowercase()?.contains(q) == true ||
+                tx.transaction.receiverName?.lowercase()?.contains(q) == true ||
+                tx.transaction.payerName?.lowercase()?.contains(q) == true ||
+                tx.transaction.amount.toString().contains(q)
+            }
+            val matchesDate = run {
+                val txDate = tx.transaction.transactionDate ?: tx.transaction.timestamp
+                val from = dateFrom
+                val to = dateTo
+                if (from == null && to == null) true
+                else if (from != null && to != null) txDate in from..to
+                else if (from != null) txDate >= from
+                else txDate <= to!!
+            }
+            matchesSearch && matchesDate
+        }
+    }
 
     // Observe transactions with Paging 3
     val pager = remember(database, directionFilter, providerFilter) {
@@ -220,18 +240,52 @@ fun MainScreen() {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
-            NavigationBar {
+            val isDark = isSystemInDarkTheme()
+            val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+
+            NavigationBar(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(top = 1.dp),
+                containerColor = if (isDark) BottomBarDark else BottomBarLight,
+                tonalElevation = 0.dp,
+            ) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Wallet") },
-                    label = { Text("Wallet") }
+                    icon = {
+                        Icon(
+                            Icons.Default.AccountBalanceWallet,
+                            contentDescription = "Wallet"
+                        )
+                    },
+                    label = { Text("Wallet") },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = "Transactions") },
-                    label = { Text("Transactions") }
+                    icon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ReceiptLong,
+                            contentDescription = "Transactions"
+                        )
+                    },
+                    label = { Text("Transactions") },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 )
             }
         },
@@ -262,6 +316,13 @@ fun MainScreen() {
                         hasPermissions = hasPermissions,
                         transactions = transactions,
                         isRefreshing = isRefreshing,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        searchResults = searchFilteredTransactions,
+                        dateFrom = dateFrom,
+                        dateTo = dateTo,
+                        onDateFromChange = { dateFrom = it },
+                        onDateToChange = { dateTo = it },
                         directionFilter = directionFilter,
                         onDirectionFilterChange = { directionFilter = it },
                         providerFilter = providerFilter,

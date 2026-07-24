@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,17 +27,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -46,16 +48,18 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +98,13 @@ fun TransactionsScreen(
     hasPermissions: Boolean,
     transactions: LazyPagingItems<TransactionWithContext>,
     isRefreshing: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    searchResults: List<TransactionWithContext>,
+    dateFrom: Long?,
+    dateTo: Long?,
+    onDateFromChange: (Long?) -> Unit,
+    onDateToChange: (Long?) -> Unit,
     directionFilter: String,
     onDirectionFilterChange: (String) -> Unit,
     providerFilter: String,
@@ -118,19 +129,27 @@ fun TransactionsScreen(
             }
     }
 
-    Column(modifier = modifier.padding(horizontal = 16.dp)) {
+    var datePickerDialog by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier) {
         AnimatedVisibility(visible = !hasPermissions) {
             Button(
                 onClick = onRequestPermission,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text("Request Permissions")
             }
         }
 
-        FiltersBar(
+        TransactionsHeaderPanel(
+            searchQuery = searchQuery,
+            onSearchQueryChange = onSearchQueryChange,
+            dateFrom = dateFrom,
+            dateTo = dateTo,
+            onDateFromChange = onDateFromChange,
+            onDateToChange = onDateToChange,
             directionFilter = directionFilter,
             onDirectionFilterChange = onDirectionFilterChange,
             providerFilter = providerFilter,
@@ -140,20 +159,46 @@ fun TransactionsScreen(
         )
 
         TransactionsHeader(
-            count = transactions.itemCount,
-            modifier = Modifier.padding(vertical = 8.dp)
+            count = if (searchQuery.isNotBlank()) searchResults.size else transactions.itemCount,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier.weight(1f)
-        ) {
-            TransactionList(
-                transactions = transactions,
+        val isSearching = searchQuery.isNotBlank()
+
+        if (isSearching) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                if (searchResults.isEmpty() && searchQuery.isNotBlank()) {
+                    item {
+                        EmptySearchResult()
+                    }
+                } else {
+                    items(searchResults, key = { it.transaction.id }) { item ->
+                        TransactionCard(
+                            item = item,
+                            onEnrich = onEnrich,
+                            onEditTransaction = { selectedTransactionForEdit = it }
+                        )
+                    }
+                }
+            }
+        } else {
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
-                onEnrich = onEnrich
-            ) { selectedTransactionForEdit = it }
+                modifier = Modifier.weight(1f)
+            ) {
+                TransactionList(
+                    transactions = transactions,
+                    onRefresh = onRefresh,
+                    onEnrich = onEnrich
+                ) { selectedTransactionForEdit = it }
+            }
         }
     }
 
@@ -182,7 +227,13 @@ fun TransactionsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FiltersBar(
+private fun TransactionsHeaderPanel(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    dateFrom: Long?,
+    dateTo: Long?,
+    onDateFromChange: (Long?) -> Unit,
+    onDateToChange: (Long?) -> Unit,
     directionFilter: String,
     onDirectionFilterChange: (String) -> Unit,
     providerFilter: String,
@@ -190,40 +241,89 @@ private fun FiltersBar(
     providerExpanded: Boolean,
     onProviderExpandedChange: (Boolean) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.SwapVert,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Filters",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var isPickingFrom by remember { mutableStateOf(true) }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
+        tonalElevation = 4.dp,
+        shadowElevation = 8.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                items(listOf("All", "In", "Out")) { option ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Receipt,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Transactions",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text("Search")
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                textStyle = MaterialTheme.typography.bodyMedium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color.Transparent
+                )
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("All", "In", "Out").forEach { option ->
                     val isSelected = directionFilter == option
                     FilterChip(
                         selected = isSelected,
@@ -235,52 +335,190 @@ private fun FiltersBar(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            selectedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
                         )
                     )
                 }
-            }
 
-            ExposedDropdownMenuBox(
-                expanded = providerExpanded,
-                onExpandedChange = onProviderExpandedChange,
-                modifier = Modifier.width(140.dp)
-            ) {
-                OutlinedTextField(
-                    value = providerFilter,
-                    onValueChange = {},
-                    readOnly = true,
-                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    textStyle = MaterialTheme.typography.labelMedium,
-                    singleLine = true,
-                    placeholder = { Text("Provider", style = MaterialTheme.typography.labelMedium) },
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded)
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                )
-                ExposedDropdownMenu(
-                    expanded = providerExpanded,
-                    onDismissRequest = { onProviderExpandedChange(false) }
-                ) {
-                    listOf("ALL", "CBE", "TeleBirr", "Awash").forEach { selectionOption ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    selectionOption,
-                                    color = platformColor(selectionOption.uppercase())
+                val dateLabel = when {
+                    dateFrom != null && dateTo != null -> {
+                        val fmt = java.text.SimpleDateFormat("MMM dd", java.util.Locale.getDefault())
+                        "${fmt.format(java.util.Date(dateFrom))} - ${fmt.format(java.util.Date(dateTo))}"
+                    }
+                    dateFrom != null -> {
+                        val fmt = java.text.SimpleDateFormat("MMM dd", java.util.Locale.getDefault())
+                        "Since ${fmt.format(java.util.Date(dateFrom))}"
+                    }
+                    dateTo != null -> {
+                        val fmt = java.text.SimpleDateFormat("MMM dd", java.util.Locale.getDefault())
+                        "Until ${fmt.format(java.util.Date(dateTo))}"
+                    }
+                    else -> "Date"
+                }
+                val hasDateFilter = dateFrom != null || dateTo != null
+
+                FilterChip(
+                    selected = hasDateFilter,
+                    onClick = { showDatePicker = true },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (hasDateFilter) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Clear date",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
-                            },
-                            onClick = {
-                                onProviderFilterChange(selectionOption)
-                                onProviderExpandedChange(false)
+                                Spacer(modifier = Modifier.width(4.dp))
                             }
+                            Text(
+                                text = dateLabel,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    },
+                    trailingIcon = {
+                        if (!hasDateFilter) {
+                            Icon(
+                                imageVector = Icons.Default.DateRange,
+                                contentDescription = "Select date range",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        selectedLabelColor = MaterialTheme.colorScheme.primary
+                    )
+                )
+
+                ExposedDropdownMenuBox(
+                    expanded = providerExpanded,
+                    onExpandedChange = onProviderExpandedChange,
+                    modifier = Modifier.width(130.dp)
+                ) {
+                    OutlinedTextField(
+                        value = providerFilter,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                        textStyle = MaterialTheme.typography.labelMedium,
+                        singleLine = true,
+                        placeholder = { Text("Provider", style = MaterialTheme.typography.labelMedium) },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded)
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent
                         )
+                    )
+                    ExposedDropdownMenu(
+                        expanded = providerExpanded,
+                        onDismissRequest = { onProviderExpandedChange(false) }
+                    ) {
+                        listOf("ALL", "CBE", "TeleBirr", "Awash").forEach { selectionOption ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        selectionOption,
+                                        color = platformColor(selectionOption.uppercase())
+                                    )
+                                },
+                                onClick = {
+                                    onProviderFilterChange(selectionOption)
+                                    onProviderExpandedChange(false)
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = dateFrom,
+            initialSelectedEndDateMillis = dateTo
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val selected = datePickerState.selectedStartDateMillis
+                    if (selected != null) {
+                        onDateFromChange(selected)
+                        onDateToChange(datePickerState.selectedEndDateMillis)
+                    }
+                    showDatePicker = false
+                }) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    onDateFromChange(null)
+                    onDateToChange(null)
+                    showDatePicker = false
+                }) {
+                    Text("Clear")
+                }
+            }
+        ) {
+            DateRangePicker(
+                state = datePickerState,
+                modifier = Modifier.height(500.dp),
+                title = {
+                    Text(
+                        text = "Select date range",
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptySearchResult() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 80.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(72.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = MaterialTheme.colorScheme.outline
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "No matching transactions",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Try a different search term",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline
+        )
     }
 }
 
