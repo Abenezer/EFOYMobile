@@ -1,7 +1,6 @@
 package com.truwrk.efoy.ui.screens
 
 import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,7 +97,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun TransactionsScreen(
     modifier: Modifier = Modifier,
-    hasPermissions: Boolean,
     transactions: LazyPagingItems<TransactionWithContext>,
     isRefreshing: Boolean,
     accounts: List<Account>,
@@ -115,7 +113,6 @@ fun TransactionsScreen(
     onAccountFilterChange: (String) -> Unit,
     selectedCategory: String?,
     onCategoryFilterChange: (String?) -> Unit,
-    onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onSaveContext: (Int, String?, String?) -> Unit,
@@ -138,17 +135,6 @@ fun TransactionsScreen(
     var datePickerDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
-        AnimatedVisibility(visible = !hasPermissions) {
-            Button(
-                onClick = onRequestPermission,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Text("Request Permissions")
-            }
-        }
-
         TransactionsHeaderPanel(
             searchQuery = searchQuery,
             onSearchQueryChange = onSearchQueryChange,

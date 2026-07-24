@@ -60,6 +60,14 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransactionById(id: Int): Transaction?
 
+    @Query("""
+        SELECT * FROM transactions 
+        WHERE accountId = :accountId AND balanceAfter IS NOT NULL 
+        ORDER BY transactionDate DESC, timestamp DESC, id DESC 
+        LIMIT 1
+    """)
+    suspend fun getLatestTransactionWithBalance(accountId: Int): Transaction?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransactionContext(context: TransactionContext)
 

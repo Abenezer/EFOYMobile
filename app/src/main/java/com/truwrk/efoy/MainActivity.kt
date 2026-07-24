@@ -54,6 +54,7 @@ import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.TransactionContext
 import com.truwrk.efoy.enrichment.EnrichmentWorker
 import com.truwrk.efoy.sms.SmsRepository
+import com.truwrk.efoy.ui.screens.OnboardingScreen
 import com.truwrk.efoy.ui.screens.TransactionsScreen
 import com.truwrk.efoy.ui.screens.WalletScreen
 import com.truwrk.efoy.ui.theme.BottomBarDark
@@ -240,113 +241,117 @@ fun MainScreen() {
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-            val isDark = isSystemInDarkTheme()
-            val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-
-            NavigationBar(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(top = 1.dp),
-                containerColor = if (isDark) BottomBarDark else BottomBarLight,
-                tonalElevation = 0.dp,
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = {
-                        Icon(
-                            Icons.Default.AccountBalanceWallet,
-                            contentDescription = "Wallet"
-                        )
-                    },
-                    label = { Text("Wallet") },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ReceiptLong,
-                            contentDescription = "Transactions"
-                        )
-                    },
-                    label = { Text("Transactions") },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                )
+    if (!hasPermissions) {
+        OnboardingScreen(
+            onRequestPermission = {
+                val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                launcher.launch(permissions.toTypedArray())
             }
-        },
-        content = { innerPadding: PaddingValues ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding())
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        focusManager.clearFocus()
-                    }
-            ) {
-                if (selectedTab == 0) {
-                    WalletScreen(
-                        accounts = accounts,
-                        totalBalance = totalBalance,
-                        isBalanceVisible = isBalanceVisible,
-                        onToggleBalanceVisibility = { isBalanceVisible = !isBalanceVisible },
-                        onUpdateAccount = { updated ->
-                            scope.launch { database.accountDao().updateAccount(updated) }
-                        }
-                    )
-                } else {
-                    TransactionsScreen(
-                        hasPermissions = hasPermissions,
-                        transactions = transactions,
-                        isRefreshing = isRefreshing,
-                        accounts = accounts,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        searchResults = searchFilteredTransactions,
-                        dateFrom = dateFrom,
-                        dateTo = dateTo,
-                        onDateFromChange = { dateFrom = it },
-                        onDateToChange = { dateTo = it },
-                        directionFilter = directionFilter,
-                        onDirectionFilterChange = { directionFilter = it },
-                        accountFilter = accountFilter,
-                        onAccountFilterChange = { accountFilter = it },
-                        selectedCategory = selectedCategory,
-                        onCategoryFilterChange = { selectedCategory = it },
-                        onRequestPermission = {
-                            val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                            launcher.launch(permissions.toTypedArray())
+        )
+    } else {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            bottomBar = {
+                val isDark = isSystemInDarkTheme()
+                val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+
+                NavigationBar(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(top = 1.dp),
+                    containerColor = if (isDark) BottomBarDark else BottomBarLight,
+                    tonalElevation = 0.dp,
+                ) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = {
+                            Icon(
+                                Icons.Default.AccountBalanceWallet,
+                                contentDescription = "Wallet"
+                            )
                         },
-                        onRefresh = onRefresh,
-                        onLoadMore = onLoadMore,
-                        onSaveContext = onSaveContext,
-                        onEnrich = onEnrich
+                        label = { Text("Wallet") },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ReceiptLong,
+                                contentDescription = "Transactions"
+                            )
+                        },
+                        label = { Text("Transactions") },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     )
                 }
+            },
+            content = { innerPadding: PaddingValues ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding())
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            focusManager.clearFocus()
+                        }
+                ) {
+                    if (selectedTab == 0) {
+                        WalletScreen(
+                            accounts = accounts,
+                            totalBalance = totalBalance,
+                            isBalanceVisible = isBalanceVisible,
+                            onToggleBalanceVisibility = { isBalanceVisible = !isBalanceVisible },
+                            onUpdateAccount = { updated ->
+                                scope.launch { database.accountDao().updateAccount(updated) }
+                            }
+                        )
+                    } else {
+                        TransactionsScreen(
+                            transactions = transactions,
+                            isRefreshing = isRefreshing,
+                            accounts = accounts,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            searchResults = searchFilteredTransactions,
+                            dateFrom = dateFrom,
+                            dateTo = dateTo,
+                            onDateFromChange = { dateFrom = it },
+                            onDateToChange = { dateTo = it },
+                            directionFilter = directionFilter,
+                            onDirectionFilterChange = { directionFilter = it },
+                            accountFilter = accountFilter,
+                            onAccountFilterChange = { accountFilter = it },
+                            selectedCategory = selectedCategory,
+                            onCategoryFilterChange = { selectedCategory = it },
+                            onRefresh = onRefresh,
+                            onLoadMore = onLoadMore,
+                            onSaveContext = onSaveContext,
+                            onEnrich = onEnrich
+                        )
+                    }
+                }
             }
-        }
-    )
+        )
+    }
 }
