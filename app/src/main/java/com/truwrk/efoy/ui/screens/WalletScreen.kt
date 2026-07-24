@@ -47,6 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.truwrk.efoy.data.Account
+import com.truwrk.efoy.ui.theme.CardGradientEnd
+import com.truwrk.efoy.ui.theme.CardGradientMid
+import com.truwrk.efoy.ui.theme.CardGradientStart
 
 @Composable
 fun WalletScreen(
@@ -82,9 +85,9 @@ fun WalletScreen(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color(0xFF1A1A2E),
-                                    Color(0xFF16213E),
-                                    Color(0xFF0F3460)
+                                    CardGradientStart,
+                                    CardGradientMid,
+                                    CardGradientEnd
                                 )
                             )
                         )

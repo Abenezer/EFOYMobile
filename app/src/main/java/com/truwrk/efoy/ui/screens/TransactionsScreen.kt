@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -84,7 +85,9 @@ import androidx.core.net.toUri
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
+import com.truwrk.efoy.data.Account
 import com.truwrk.efoy.data.TransactionWithContext
+import com.truwrk.efoy.ui.theme.HeaderBackground
 import com.truwrk.efoy.util.DateTimeUtils
 import com.truwrk.efoy.util.StringUtils.toProperCase
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -98,6 +101,7 @@ fun TransactionsScreen(
     hasPermissions: Boolean,
     transactions: LazyPagingItems<TransactionWithContext>,
     isRefreshing: Boolean,
+    accounts: List<Account>,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     searchResults: List<TransactionWithContext>,
@@ -107,15 +111,17 @@ fun TransactionsScreen(
     onDateToChange: (Long?) -> Unit,
     directionFilter: String,
     onDirectionFilterChange: (String) -> Unit,
-    providerFilter: String,
-    onProviderFilterChange: (String) -> Unit,
+    accountFilter: String,
+    onAccountFilterChange: (String) -> Unit,
+    selectedCategory: String?,
+    onCategoryFilterChange: (String?) -> Unit,
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onSaveContext: (Int, String?, String?) -> Unit,
     onEnrich: (Int) -> Unit
 ) {
-    var providerExpanded by remember { mutableStateOf(false) }
+    var accountExpanded by remember { mutableStateOf(false) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
@@ -152,10 +158,13 @@ fun TransactionsScreen(
             onDateToChange = onDateToChange,
             directionFilter = directionFilter,
             onDirectionFilterChange = onDirectionFilterChange,
-            providerFilter = providerFilter,
-            onProviderFilterChange = onProviderFilterChange,
-            providerExpanded = providerExpanded,
-            onProviderExpandedChange = { providerExpanded = it }
+            accounts = accounts,
+            accountFilter = accountFilter,
+            onAccountFilterChange = onAccountFilterChange,
+            accountExpanded = accountExpanded,
+            onAccountExpandedChange = { accountExpanded = it },
+            selectedCategory = selectedCategory,
+            onCategoryFilterChange = onCategoryFilterChange
         )
 
         TransactionsHeader(
@@ -236,47 +245,66 @@ private fun TransactionsHeaderPanel(
     onDateToChange: (Long?) -> Unit,
     directionFilter: String,
     onDirectionFilterChange: (String) -> Unit,
-    providerFilter: String,
-    onProviderFilterChange: (String) -> Unit,
-    providerExpanded: Boolean,
-    onProviderExpandedChange: (Boolean) -> Unit
+    accounts: List<Account>,
+    accountFilter: String,
+    onAccountFilterChange: (String) -> Unit,
+    accountExpanded: Boolean,
+    onAccountExpandedChange: (Boolean) -> Unit,
+    selectedCategory: String?,
+    onCategoryFilterChange: (String?) -> Unit
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
-    var isPickingFrom by remember { mutableStateOf(true) }
+
+    val directionCategories = remember(directionFilter) {
+        when (directionFilter) {
+            "In" -> listOf(
+                "Income" to "💰",
+                "Salary" to "💵",
+                "Loan" to "🤝",
+                "Transfer" to "💸",
+                "Other" to "📦"
+            )
+            "Out" -> listOf(
+                "Food" to "🍔",
+                "Transport" to "🚖",
+                "Shopping" to "🛒",
+                "Medical" to "🏥",
+                "Entertainment" to "🎬",
+                "Transfer" to "💸",
+                "Business" to "💼",
+                "Home" to "🏠",
+                "Bills" to "🔌",
+                "Other" to "📦"
+            )
+            else -> listOf(
+                "Income" to "💰",
+                "Salary" to "💵",
+                "Loan" to "🤝",
+                "Food" to "🍔",
+                "Transport" to "🚖",
+                "Shopping" to "🛒",
+                "Medical" to "🏥",
+                "Entertainment" to "🎬",
+                "Transfer" to "💸",
+                "Business" to "💼",
+                "Home" to "🏠",
+                "Bills" to "🔌",
+                "Other" to "📦"
+            )
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
         shadowElevation = 12.dp,
-        color = Color(0xFF0F3460)
+        color = HeaderBackground
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Receipt,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = Color.White
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Transactions",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
@@ -328,7 +356,10 @@ private fun TransactionsHeaderPanel(
                     val isSelected = directionFilter == option
                     FilterChip(
                         selected = isSelected,
-                        onClick = { onDirectionFilterChange(option) },
+                        onClick = {
+                            onDirectionFilterChange(option)
+                            onCategoryFilterChange(null)
+                        },
                         label = {
                             Text(
                                 text = option,
@@ -400,20 +431,20 @@ private fun TransactionsHeaderPanel(
                 )
 
                 ExposedDropdownMenuBox(
-                    expanded = providerExpanded,
-                    onExpandedChange = onProviderExpandedChange,
-                    modifier = Modifier.width(130.dp)
+                    expanded = accountExpanded,
+                    onExpandedChange = onAccountExpandedChange,
+                    modifier = Modifier.width(150.dp)
                 ) {
                     OutlinedTextField(
-                        value = providerFilter,
+                        value = accountFilter,
                         onValueChange = {},
                         readOnly = true,
                         modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         textStyle = MaterialTheme.typography.labelMedium,
                         singleLine = true,
-                        placeholder = { Text("Provider", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.5f)) },
+                        placeholder = { Text("Account", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.5f)) },
                         trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded)
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountExpanded)
                         },
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -426,24 +457,75 @@ private fun TransactionsHeaderPanel(
                         )
                     )
                     ExposedDropdownMenu(
-                        expanded = providerExpanded,
-                        onDismissRequest = { onProviderExpandedChange(false) }
+                        expanded = accountExpanded,
+                        onDismissRequest = { onAccountExpandedChange(false) }
                     ) {
-                        listOf("ALL", "CBE", "TeleBirr", "Awash").forEach { selectionOption ->
+                        DropdownMenuItem(
+                            text = {
+                                Text("All Accounts", color = MaterialTheme.colorScheme.onSurface)
+                            },
+                            onClick = {
+                                onAccountFilterChange("ALL")
+                                onAccountExpandedChange(false)
+                            }
+                        )
+                        accounts.forEach { account ->
+                            val platformColor = platformColor(account.platform)
                             DropdownMenuItem(
                                 text = {
-                                    Text(
-                                        selectionOption,
-                                        color = platformColor(selectionOption.uppercase())
-                                    )
+                                    Column {
+                                        Text(
+                                            account.platform,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = platformColor
+                                        )
+                                        Text(
+                                            account.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.outline
+                                        )
+                                    }
                                 },
                                 onClick = {
-                                    onProviderFilterChange(selectionOption)
-                                    onProviderExpandedChange(false)
+                                    onAccountFilterChange(account.name)
+                                    onAccountExpandedChange(false)
                                 }
                             )
                         }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                directionCategories.forEach { (category, emoji) ->
+                    val isSelected = selectedCategory == category
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            onCategoryFilterChange(if (isSelected) null else category)
+                        },
+                        label = {
+                            Text(
+                                text = "$emoji $category",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color.White.copy(alpha = 0.2f),
+                            containerColor = Color.Transparent
+                        ),
+                        border = null
+                    )
                 }
             }
         }

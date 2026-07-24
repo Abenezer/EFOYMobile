@@ -18,6 +18,9 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE platform = :platform")
     suspend fun getAccountsByPlatform(platform: String): List<Account>
 
+    @Query("SELECT * FROM accounts WHERE name = :name LIMIT 1")
+    suspend fun getAccountByName(name: String): Account?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAccount(account: Account): Long
 

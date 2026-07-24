@@ -31,6 +31,26 @@ interface TransactionDao {
     """)
     fun getFilteredTransactionsPaged(direction: String?, platform: String?): PagingSource<Int, TransactionWithContext>
 
+    @RoomTransaction
+    @Query("""
+        SELECT * FROM transactions 
+        WHERE (:direction IS NULL OR direction = :direction)
+        AND (:accountId IS NULL OR accountId = :accountId)
+        ORDER BY transactionDate DESC, timestamp DESC
+    """)
+    fun getFilteredTransactionsByAccountPaged(direction: String?, accountId: Int?): PagingSource<Int, TransactionWithContext>
+
+    @RoomTransaction
+    @Query("""
+        SELECT transactions.* FROM transactions
+        LEFT JOIN transaction_contexts ON transactions.id = transaction_contexts.transactionId
+        WHERE (:direction IS NULL OR transactions.direction = :direction)
+        AND (:accountId IS NULL OR transactions.accountId = :accountId)
+        AND (:category IS NULL OR transaction_contexts.assignedCategory = :category)
+        ORDER BY transactions.transactionDate DESC, transactions.timestamp DESC
+    """)
+    fun getFilteredTransactionsPagedFull(direction: String?, accountId: Int?, category: String?): PagingSource<Int, TransactionWithContext>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(transaction: Transaction): Long
 

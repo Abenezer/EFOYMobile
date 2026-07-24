@@ -5,11 +5,13 @@ import android.provider.Telephony
 import android.util.Log
 import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.Transaction
+import com.truwrk.efoy.data.AccountManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class SmsRepository(private val context: Context) {
     private val database = AppDatabase.getDatabase(context)
+    private val accountManager = AccountManager(context)
 
     suspend fun syncRecentSms(limit: Int = 20): List<Long> {
         return fetchAndSaveSms(limit = limit)
@@ -77,6 +79,10 @@ class SmsRepository(private val context: Context) {
                     val id = database.transactionDao().insertTransaction(transaction)
                     if (id != -1L) {
                         Log.d("SmsRepository", "Historical transaction saved: ${parsedSms.transactionNumber ?: parsedSms.receiptUrl}")
+                        
+                        // Link to account and update balance
+                        accountManager.matchAndLinkTransaction(id.toInt())
+                        
                         newIds.add(id)
                     }
                 }

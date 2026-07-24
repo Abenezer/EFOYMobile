@@ -87,7 +87,8 @@ fun MainScreen() {
     val totalBalance = remember(accounts) { accounts.sumOf { it.balance } }
 
     var directionFilter by remember { mutableStateOf("All") }
-    var providerFilter by remember { mutableStateOf("ALL") }
+    var accountFilter by remember { mutableStateOf("ALL") }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
 
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -99,7 +100,7 @@ fun MainScreen() {
     val allTransactions by database.transactionDao().getAllTransactionsWithContext()
         .collectAsState(initial = emptyList())
 
-    val searchFilteredTransactions = remember(allTransactions, searchQuery, dateFrom, dateTo) {
+    val searchFilteredTransactions = remember(allTransactions, searchQuery, dateFrom, dateTo, selectedCategory) {
         if (searchQuery.isBlank() && dateFrom == null && dateTo == null) emptyList()
         else allTransactions.filter { tx ->
             val matchesSearch = searchQuery.isBlank() || run {
@@ -119,12 +120,13 @@ fun MainScreen() {
                 else if (from != null) txDate >= from
                 else txDate <= to!!
             }
-            matchesSearch && matchesDate
+            val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
+            matchesSearch && matchesDate && matchesCategory
         }
     }
 
     // Observe transactions with Paging 3
-    val pager = remember(database, directionFilter, providerFilter) {
+    val pager = remember(database, directionFilter, accountFilter, selectedCategory) {
         Pager(
             config = PagingConfig(
                 pageSize = 20,
@@ -137,13 +139,14 @@ fun MainScreen() {
                     "Out" -> "OUT"
                     else -> null
                 }
-                val plat = when (providerFilter) {
-                    "CBE" -> "CBE"
-                    "TeleBirr" -> "TELEBIRR"
-                    "Awash" -> "AWASH"
-                    else -> null
+                val accId = if (accountFilter == "ALL") {
+                    null
+                } else {
+                    kotlinx.coroutines.runBlocking {
+                        database.accountDao().getAccountByName(accountFilter)
+                    }?.id
                 }
-                database.transactionDao().getFilteredTransactionsPaged(dir, plat)
+                database.transactionDao().getFilteredTransactionsPagedFull(dir, accId, selectedCategory)
             }
         )
     }
@@ -316,6 +319,7 @@ fun MainScreen() {
                         hasPermissions = hasPermissions,
                         transactions = transactions,
                         isRefreshing = isRefreshing,
+                        accounts = accounts,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         searchResults = searchFilteredTransactions,
@@ -325,8 +329,10 @@ fun MainScreen() {
                         onDateToChange = { dateTo = it },
                         directionFilter = directionFilter,
                         onDirectionFilterChange = { directionFilter = it },
-                        providerFilter = providerFilter,
-                        onProviderFilterChange = { providerFilter = it },
+                        accountFilter = accountFilter,
+                        onAccountFilterChange = { accountFilter = it },
+                        selectedCategory = selectedCategory,
+                        onCategoryFilterChange = { selectedCategory = it },
                         onRequestPermission = {
                             val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
                             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
