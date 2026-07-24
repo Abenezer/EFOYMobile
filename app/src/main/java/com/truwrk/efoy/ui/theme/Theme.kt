@@ -9,28 +9,47 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = Navy80,
+    onPrimary = Navy20,
+    primaryContainer = Navy40,
+    onPrimaryContainer = Color.White,
+    secondary = NavyGrey80,
+    onSecondary = NavyGrey20,
+    secondaryContainer = NavyGrey30,
+    onSecondaryContainer = NavyGrey90,
+    tertiary = NavyPink80,
+    onTertiary = NavyPink40,
+    tertiaryContainer = NavyPink40,
+    onTertiaryContainer = NavyPink80,
+    background = Color(0xFF1C1B1F),
+    surface = Color(0xFF1C1B1F),
+    onSurface = Color(0xFFE3E2E6),
+    onSurfaceVariant = Color(0xFFC4C7D0),
+    outline = Color(0xFF8E9099)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+    primary = Navy40,
     onPrimary = Color.White,
+    primaryContainer = Navy40,
+    onPrimaryContainer = Color.White,
+    secondary = NavyGrey20,
     onSecondary = Color.White,
+    secondaryContainer = NavyGrey90,
+    onSecondaryContainer = NavyGrey10,
+    tertiary = NavyPink40,
     onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
+    tertiaryContainer = NavyPink80,
+    onTertiaryContainer = NavyPink40,
+    background = Color(0xFFFBFCFE),
+    surface = Color(0xFFFBFCFE),
     onSurface = Color(0xFF1C1B1F),
-    */
+    onSurfaceVariant = Color(0xFF49454F),
+    outline = Color(0xFF79747E)
 )
 
 @Composable

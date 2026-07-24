@@ -246,10 +246,9 @@ private fun TransactionsHeaderPanel(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
         shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
-        tonalElevation = 4.dp,
-        shadowElevation = 8.dp
+        shadowElevation = 12.dp,
+        color = Color(0xFF0F3460)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
@@ -264,14 +263,14 @@ private fun TransactionsHeaderPanel(
                         imageVector = Icons.Outlined.Receipt,
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = Color.White
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Transactions",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
                     )
                 }
             }
@@ -283,13 +282,13 @@ private fun TransactionsHeaderPanel(
                 onValueChange = onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
-                    Text("Search")
+                    Text("Search", color = Color.White.copy(alpha = 0.5f))
                 },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = Color.White.copy(alpha = 0.6f)
                     )
                 },
                 trailingIcon = {
@@ -298,7 +297,7 @@ private fun TransactionsHeaderPanel(
                             Icon(
                                 imageVector = Icons.Default.Clear,
                                 contentDescription = "Clear search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = Color.White.copy(alpha = 0.6f)
                             )
                         }
                     }
@@ -307,10 +306,12 @@ private fun TransactionsHeaderPanel(
                 shape = RoundedCornerShape(14.dp),
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = Color.Transparent
+                    focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White.copy(alpha = 0.8f)
                 )
             )
 
@@ -331,13 +332,15 @@ private fun TransactionsHeaderPanel(
                         label = {
                             Text(
                                 text = option,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                            selectedLabelColor = MaterialTheme.colorScheme.primary
-                        )
+                            selectedContainerColor = Color.White.copy(alpha = 0.2f),
+                            containerColor = Color.Transparent
+                        ),
+                        border = null
                     )
                 }
 
@@ -368,13 +371,14 @@ private fun TransactionsHeaderPanel(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Clear date",
                                     modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = Color.White.copy(alpha = 0.8f)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                             }
                             Text(
                                 text = dateLabel,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (hasDateFilter) Color.White else Color.White.copy(alpha = 0.6f)
                             )
                         }
                     },
@@ -383,14 +387,16 @@ private fun TransactionsHeaderPanel(
                             Icon(
                                 imageVector = Icons.Default.DateRange,
                                 contentDescription = "Select date range",
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(16.dp),
+                                tint = Color.White.copy(alpha = 0.6f)
                             )
                         }
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                        selectedLabelColor = MaterialTheme.colorScheme.primary
-                    )
+                        selectedContainerColor = Color.White.copy(alpha = 0.2f),
+                        containerColor = Color.Transparent
+                    ),
+                    border = null
                 )
 
                 ExposedDropdownMenuBox(
@@ -405,16 +411,18 @@ private fun TransactionsHeaderPanel(
                         modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         textStyle = MaterialTheme.typography.labelMedium,
                         singleLine = true,
-                        placeholder = { Text("Provider", style = MaterialTheme.typography.labelMedium) },
+                        placeholder = { Text("Provider", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.5f)) },
                         trailingIcon = {
                             ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded)
                         },
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
                             focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White.copy(alpha = 0.8f)
                         )
                     )
                     ExposedDropdownMenu(
