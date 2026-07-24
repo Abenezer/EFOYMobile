@@ -24,7 +24,8 @@ class EnrichmentWorker(
 
         val receiptUrl = transaction.receiptUrl ?: return Result.success()
         val isAwash = AwashScraper.isAwashUrl(receiptUrl)
-        val apiUrl = if (isAwash) receiptUrl else CbeScraper.getApiUrlFromReceiptUrl(receiptUrl) ?: return Result.success()
+        val isTelebirr = TelebirrScraper.isTelebirrUrl(receiptUrl)
+        val apiUrl = if (isAwash || isTelebirr) receiptUrl else CbeScraper.getApiUrlFromReceiptUrl(receiptUrl) ?: return Result.success()
 
         // Initialize PDFBox
         PDFBoxResourceLoader.init(applicationContext)
@@ -40,6 +41,12 @@ class EnrichmentWorker(
 
             if (isAwash) {
                 requestBuilder.header("Cookie", "TS01e4acd8=01cd866c1b195e57d279accf03a0e053b048d06e8d45f8020a7ead9e346c870286b7b213084207116c7e644172a2970a555917517b; TS01121d40=01c24555c7b073cc6eaf1fc8f3801e482ca0bcf08238217b477860ab9f4263b0f3b22c1e25be886f43dad1a7ff17a865e662ed5d9aa3ebdf6150f582adbc2814a0573f7629")
+            } else if (isTelebirr) {
+                requestBuilder.header("Pragma", "no-cache")
+                requestBuilder.header("Sec-Fetch-Dest", "document")
+                requestBuilder.header("Sec-Fetch-Mode", "navigate")
+                requestBuilder.header("Sec-Fetch-Site", "none")
+                requestBuilder.header("Upgrade-Insecure-Requests", "1")
             } else {
                 requestBuilder.header("Origin", "https://mbreciept.cbe.com.et")
                 requestBuilder.header("Referer", "https://mbreciept.cbe.com.et/")
@@ -57,6 +64,11 @@ class EnrichmentWorker(
                     val htmlResponse = response.body?.string()
                     if (htmlResponse != null) {
                         AwashScraper.parseHtmlReceipt(htmlResponse)
+                    } else null
+                } else if (isTelebirr) {
+                    val htmlResponse = response.body?.string()
+                    if (htmlResponse != null) {
+                        TelebirrScraper.parseHtmlReceipt(htmlResponse)
                     } else null
                 } else if (CbeScraper.isPdfUrl(apiUrl)) {
                     val inputStream = response.body?.byteStream()

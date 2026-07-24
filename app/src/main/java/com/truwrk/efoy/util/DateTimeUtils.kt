@@ -11,6 +11,7 @@ object DateTimeUtils {
         SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US),
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US),
         SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US),
+        SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.US),
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
     )
 

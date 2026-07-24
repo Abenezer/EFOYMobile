@@ -1,0 +1,5 @@
+- [x] Update `DateTimeUtils.kt` with Telebirr date format
+- [x] Implement `TelebirrScraper.kt`
+- [x] Create `TelebirrScraperTest.kt` and verify parsing
+- [x] Integrate `TelebirrScraper` into `EnrichmentWorker.kt`
+- [x] Final verification
