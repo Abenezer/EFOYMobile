@@ -31,12 +31,14 @@ class TransactionActionReceiver : BroadcastReceiver() {
                         val transaction = transactionDao.getTransactionById(transactionId)
                         
                         if (transaction != null) {
-                            val categories = if (transaction.direction == "OUT") 
+                            val categories = if (transaction.direction == "OUT")
                                 NotificationHelper.OUT_CATEGORIES else NotificationHelper.IN_CATEGORIES
-                            
-                            // Check if input is one of the emojis
-                            val fullCategory = categories.find { it.startsWith(input) }
-                            
+
+                            // Check if input is one of the emojis (reverse lookup)
+                            val fullCategory = categories.find {
+                                NotificationHelper.CATEGORY_EMOJI[it] == input
+                            }
+
                             if (fullCategory != null) {
                                 saveContext(database, transactionId, fullCategory, null)
                             } else {

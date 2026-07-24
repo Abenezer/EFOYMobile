@@ -20,8 +20,25 @@ object NotificationHelper {
     const val KEY_TEXT_REPLY = "key_text_reply"
 
     // Expanded categories to match UI and provide more context
-    val OUT_CATEGORIES = arrayOf("🍔 Food", "🚖 Transport", "🛒 Shopping", "💸 Transfer", "💼 Business", "🏠 Home", "🔌 Bills", "📦 Other")
-    val IN_CATEGORIES = arrayOf("💰 Income", "💸 Transfer", "📦 Other")
+    val OUT_CATEGORIES = arrayOf("Food", "Transport", "Shopping", "Medical", "Entertainment", "Transfer", "Business", "Home", "Bills", "Other")
+    val IN_CATEGORIES = arrayOf("Income", "Salary", "Loan", "Transfer", "Other")
+
+    // Emoji mapping for notification chips
+    val CATEGORY_EMOJI = mapOf(
+        "Food" to "🍔",
+        "Transport" to "🚖",
+        "Shopping" to "🛒",
+        "Medical" to "🏥",
+        "Entertainment" to "🎬",
+        "Transfer" to "💸",
+        "Business" to "💼",
+        "Home" to "🏠",
+        "Bills" to "🔌",
+        "Income" to "💰",
+        "Salary" to "💵",
+        "Loan" to "🤝",
+        "Other" to "📦"
+    )
 
     fun showContextNotification(context: Context, transaction: Transaction) {
         val notificationManager =
@@ -57,8 +74,8 @@ object NotificationHelper {
         // Add Note Action (RemoteInput with choices/chips)
         // Use only emojis for chips to save space as requested
         val fullCategories = if (transaction.direction == "OUT") OUT_CATEGORIES else IN_CATEGORIES
-        val emojiChoices = fullCategories.map { it.split(" ")[0] }.toTypedArray()
-        
+        val emojiChoices = fullCategories.map { CATEGORY_EMOJI[it] ?: "📦" }.toTypedArray()
+
         val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
             .setLabel("Add a note or select emoji...")
             .setChoices(emojiChoices)

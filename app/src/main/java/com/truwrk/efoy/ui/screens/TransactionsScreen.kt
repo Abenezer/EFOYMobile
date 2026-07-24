@@ -1,21 +1,19 @@
 package com.truwrk.efoy.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,18 +21,31 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,8 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -59,13 +68,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.paging.LoadState
@@ -95,13 +104,11 @@ fun TransactionsScreen(
     onSaveContext: (Int, String?, String?) -> Unit,
     onEnrich: (Int) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    
+    var providerExpanded by remember { mutableStateOf(false) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
 
-    // Automatically trigger onLoadMore when we reach the end of the database paging
     LaunchedEffect(transactions.loadState) {
         snapshotFlow { transactions.loadState.append }
             .filter { it is LoadState.NotLoading && it.endOfPaginationReached }
@@ -111,77 +118,29 @@ fun TransactionsScreen(
             }
     }
 
-    Column(modifier = modifier.padding(16.dp)) {
-        if (!hasPermissions) {
-            Button(onClick = onRequestPermission, modifier = Modifier.padding(bottom = 16.dp)) {
+    Column(modifier = modifier.padding(horizontal = 16.dp)) {
+        AnimatedVisibility(visible = !hasPermissions) {
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+            ) {
                 Text("Request Permissions")
             }
         }
 
-        // Filters Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Direction Filter (Radio Buttons)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                listOf("All", "In", "Out").forEach { option ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clickable { onDirectionFilterChange(option) }
-                            .padding(end = 8.dp)
-                    ) {
-                        RadioButton(
-                            selected = directionFilter == option,
-                            onClick = { onDirectionFilterChange(option) }
-                        )
-                        Text(
-                            text = option,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
+        FiltersBar(
+            directionFilter = directionFilter,
+            onDirectionFilterChange = onDirectionFilterChange,
+            providerFilter = providerFilter,
+            onProviderFilterChange = onProviderFilterChange,
+            providerExpanded = providerExpanded,
+            onProviderExpandedChange = { providerExpanded = it }
+        )
 
-            // Provider Filter (Dropdown)
-            ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { expanded = !expanded },
-                modifier = Modifier.width(130.dp)
-            ) {
-                OutlinedTextField(
-                    value = providerFilter,
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    label = { Text("Provider", style = MaterialTheme.typography.labelSmall) }
-                )
-                ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false }
-                ) {
-                    listOf("ALL", "CBE", "TeleBirr", "Awash").forEach { selectionOption ->
-                        DropdownMenuItem(
-                            text = { Text(selectionOption) },
-                            onClick = {
-                                onProviderFilterChange(selectionOption)
-                                expanded = false
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        Text(
-            text = "Transactions",
-            style = MaterialTheme.typography.headlineSmall,
+        TransactionsHeader(
+            count = transactions.itemCount,
             modifier = Modifier.padding(vertical = 8.dp)
         )
 
@@ -208,6 +167,7 @@ fun TransactionsScreen(
                 onSaveContext = { id, cat, note ->
                     onSaveContext(id, cat, note)
                 },
+                onEnrich = onEnrich,
                 onDismiss = {
                     scope.launch { sheetState.hide() }.invokeOnCompletion {
                         if (!sheetState.isVisible) {
@@ -220,6 +180,148 @@ fun TransactionsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FiltersBar(
+    directionFilter: String,
+    onDirectionFilterChange: (String) -> Unit,
+    providerFilter: String,
+    onProviderFilterChange: (String) -> Unit,
+    providerExpanded: Boolean,
+    onProviderExpandedChange: (Boolean) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.SwapVert,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Filters",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                items(listOf("All", "In", "Out")) { option ->
+                    val isSelected = directionFilter == option
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onDirectionFilterChange(option) },
+                        label = {
+                            Text(
+                                text = option,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    )
+                }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = providerExpanded,
+                onExpandedChange = onProviderExpandedChange,
+                modifier = Modifier.width(140.dp)
+            ) {
+                OutlinedTextField(
+                    value = providerFilter,
+                    onValueChange = {},
+                    readOnly = true,
+                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    singleLine = true,
+                    placeholder = { Text("Provider", style = MaterialTheme.typography.labelMedium) },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerExpanded)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                )
+                ExposedDropdownMenu(
+                    expanded = providerExpanded,
+                    onDismissRequest = { onProviderExpandedChange(false) }
+                ) {
+                    listOf("ALL", "CBE", "TeleBirr", "Awash").forEach { selectionOption ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    selectionOption,
+                                    color = platformColor(selectionOption.uppercase())
+                                )
+                            },
+                            onClick = {
+                                onProviderFilterChange(selectionOption)
+                                onProviderExpandedChange(false)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionsHeader(count: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.Receipt,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Transactions",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        if (count > 0) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun TransactionList(
     transactions: LazyPagingItems<TransactionWithContext>,
@@ -227,24 +329,14 @@ fun TransactionList(
     onEnrich: (Int) -> Unit,
     onEditTransaction: (TransactionWithContext) -> Unit
 ) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(vertical = 8.dp)
+    ) {
         if (transactions.itemCount == 0 && transactions.loadState.refresh is LoadState.NotLoading) {
             item {
-                Column(
-                    modifier = Modifier.fillParentMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "No transactions found yet.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = onRefresh) {
-                        Text("Get Transactions")
-                    }
-                }
+                EmptyState(onRefresh = onRefresh)
             }
         } else {
             items(
@@ -253,8 +345,11 @@ fun TransactionList(
             ) { index ->
                 val item = transactions[index]
                 if (item != null) {
-                    TransactionItem(item, onEnrich, onEditTransaction)
-                    HorizontalDivider()
+                    TransactionCard(
+                        item = item,
+                        onEnrich = onEnrich,
+                        onEditTransaction = onEditTransaction
+                    )
                 }
             }
 
@@ -268,7 +363,8 @@ fun TransactionList(
                             contentAlignment = Alignment.Center
                         ) {
                             androidx.compose.material3.CircularProgressIndicator(
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.5.dp
                             )
                         }
                     }
@@ -279,7 +375,7 @@ fun TransactionList(
                             onClick = { transactions.retry() },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(horizontal = 4.dp)
                         ) {
                             Text("Retry loading more")
                         }
@@ -292,72 +388,106 @@ fun TransactionList(
 }
 
 @Composable
-fun PlatformBadge(platform: String) {
-    val textColor = when (platform.uppercase()) {
-        "CBE" -> Color(0xFF8E24AA)
-        "TELEBIRR" -> Color(0xFF388E3C)
-        "AWASH" -> Color(0xFF1976D2)
-        else -> MaterialTheme.colorScheme.secondary
-    }
-
-    Text(
-        text = platform.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Bold,
-        color = textColor
-    )
-}
-
-@Composable
-fun CategoryChips(
-    direction: String,
-    selectedCategory: String?,
-    onCategorySelected: (String) -> Unit
-) {
-    val categories = remember(direction) {
-        if (direction == "OUT") {
-            listOf(
-                "🍔 Food", "🚖 Transport", "🛒 Shopping", "🏥 Medical",
-                "🎬 Entertainment", "💸 Transfer", "💼 Business", "🏠 Home",
-                "🔌 Bills", "📦 Other"
-            )
-        } else {
-            listOf("💰 Income", "💼 Salary", "🤝 Loan", "💸 Transfer", "📦 Other")
-        }
-    }
-
-    LazyHorizontalGrid(
-        rows = GridCells.Fixed(2),
+private fun EmptyState(onRefresh: () -> Unit) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp)
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(vertical = 80.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        items(categories) { category ->
-            SuggestionChip(
-                onClick = { onCategorySelected(category) },
-                label = { Text(category, style = MaterialTheme.typography.labelSmall) },
-                border = if (selectedCategory == category) {
-                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                } else {
-                    null
-                }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(72.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.Inbox,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = MaterialTheme.colorScheme.outline
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "No transactions yet",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Sync your accounts to see your transactions here",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(onClick = onRefresh) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
             )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Get Transactions")
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TransactionItem(
+fun PlatformBadge(platform: String) {
+    val color = platformColor(platform)
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = color.copy(alpha = 0.12f)
+    ) {
+        Text(
+            text = platform.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+private fun platformColor(platform: String): Color = when (platform.uppercase()) {
+    "CBE" -> Color(0xFF8E24AA)
+    "TELEBIRR" -> Color(0xFF2E7D32)
+    "AWASH" -> Color(0xFF1565C0)
+    else -> MaterialTheme.colorScheme.secondary
+}
+
+private fun categoryEmoji(category: String): String = when (category) {
+    "Food" -> "🍔"
+    "Transport" -> "🚖"
+    "Shopping" -> "🛒"
+    "Medical" -> "🏥"
+    "Entertainment" -> "🎬"
+    "Transfer" -> "💸"
+    "Business" -> "💼"
+    "Home" -> "🏠"
+    "Bills" -> "🔌"
+    "Income" -> "💰"
+    "Salary" -> "💵"
+    "Loan" -> "🤝"
+    "Other" -> "📦"
+    else -> category
+}
+
+@Composable
+fun TransactionCard(
     item: TransactionWithContext,
     onEnrich: (Int) -> Unit,
     onEditTransaction: (TransactionWithContext) -> Unit
 ) {
     val transaction = item.transaction
     val context = item.context
+    val isOut = transaction.direction == "OUT"
+    val accentColor = platformColor(transaction.platform)
+    val amountColor = if (isOut) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
 
     val displayDate = remember(transaction.transactionDate, transaction.timestamp) {
         DateTimeUtils.formatToShort(transaction.transactionDate ?: transaction.timestamp)
@@ -369,14 +499,12 @@ fun TransactionItem(
         transaction.receiverName,
         transaction.payerName
     ) {
-        if (transaction.direction == "OUT") {
+        if (isOut) {
             transaction.scrapedMerchantName ?: transaction.receiverName
         } else {
             transaction.payerName
         }
     }
-
-    val haptics = LocalHapticFeedback.current
 
     val hasNote = !context?.textNote.isNullOrBlank()
     val hasReason = !transaction.reason.isNullOrBlank()
@@ -405,151 +533,218 @@ fun TransactionItem(
         }
     }
 
-    Column(
+    val hasContext = hasNote || context?.assignedCategory != null
+
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onEditTransaction(item) }
-            .padding(vertical = 12.dp, horizontal = 4.dp)
+            .clickable { onEditTransaction(item) },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column {
-                Text(
-                    text = "${if (transaction.direction == "OUT") "-" else "+"}${transaction.amount} ${transaction.currency}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (transaction.direction == "OUT") MaterialTheme.colorScheme.error else Color(0xFF388E3C)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlatformBadge(transaction.platform)
-                    if (context?.assignedCategory != null) {
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.padding(start = 8.dp)
-                        ) {
-                            Text(
-                                text = context.assignedCategory,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                }
-            }
-            Text(
-                text = displayDate,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = dominantText,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (hasNote || hasReason) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (hasNote || hasReason) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-
-            if (!transaction.receiptUrl.isNullOrBlank()) {
-                val currentContext = LocalContext.current
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = Color.Transparent,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .height(28.dp)
-                            .combinedClickable(
-                                onClick = {
-                                    val intent = Intent(Intent.ACTION_VIEW, transaction.receiptUrl.toUri())
-                                    currentContext.startActivity(intent)
-                                },
-                                onLongClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onEnrich(transaction.id)
-                                }
-                            )
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Receipt",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    if (transaction.enrichmentJson == null) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        IconButton(
-                            onClick = { onEnrich(transaction.id) },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Enrich",
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (secondaryText.isNotEmpty()) {
-            Text(
-                text = secondaryText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-        }
-
-        if (!hasNote || context?.assignedCategory == null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Box(
                 modifier = Modifier
-                    .alpha(0.8f)
-                    .clickable { onEditTransaction(item) }
+                    .width(4.dp)
+                    .height(120.dp)
+                    .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
+                    .background(accentColor.copy(alpha = 0.6f))
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.outline
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = when {
-                        !hasNote && context?.assignedCategory == null -> "Add note & category"
-                        !hasNote -> "Add a note"
-                        else -> "Assign category"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${if (isOut) "-" else "+"}${transaction.amount} ${transaction.currency}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = amountColor
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PlatformBadge(transaction.platform)
+                            if (context?.assignedCategory != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
+                                    )
+                                ) {
+                                    Text(
+                                        text = "${categoryEmoji(context.assignedCategory)} ${context.assignedCategory}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = displayDate,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = dominantText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (hasContext) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (hasContext) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (secondaryText.isNotEmpty()) {
+                    Text(
+                        text = secondaryText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!hasContext) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onEditTransaction(item) }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.outline
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Add details",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CategoryChips(
+    direction: String,
+    selectedCategory: String?,
+    onCategorySelected: (String) -> Unit
+) {
+    val isOut = direction == "OUT"
+
+    val categories = remember(direction) {
+        if (isOut) {
+            listOf(
+                "Food" to "🍔",
+                "Transport" to "🚖",
+                "Shopping" to "🛒",
+                "Medical" to "🏥",
+                "Entertainment" to "🎬",
+                "Transfer" to "💸",
+                "Business" to "💼",
+                "Home" to "🏠",
+                "Bills" to "🔌",
+                "Other" to "📦"
+            )
+        } else {
+            listOf(
+                "Income" to "💰",
+                "Salary" to "💵",
+                "Loan" to "🤝",
+                "Transfer" to "💸",
+                "Other" to "📦"
+            )
+        }
+    }
+
+    val rows = categories.chunked((categories.size + 1) / 2)
+
+    Column(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        rows.forEach { row ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                row.forEach { (category, emoji) ->
+                    if (selectedCategory == category) {
+                        Surface(
+                            onClick = { onCategorySelected(category) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = emoji,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = category,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clickable { onCategorySelected(category) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = emoji,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = category,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -559,10 +754,12 @@ fun TransactionItem(
 fun TransactionEditBottomSheet(
     item: TransactionWithContext,
     onSaveContext: (Int, String?, String?) -> Unit,
+    onEnrich: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val transaction = item.transaction
     val context = item.context
+    val isOut = transaction.direction == "OUT"
 
     var noteText by remember(context?.textNote) { mutableStateOf(context?.textNote ?: "") }
     var selectedCategory by remember(context?.assignedCategory) { mutableStateOf(context?.assignedCategory) }
@@ -575,68 +772,149 @@ fun TransactionEditBottomSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(horizontal = 20.dp)
             .padding(bottom = 32.dp)
     ) {
-        // Transaction Details Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${if (transaction.direction == "OUT") "Sent" else "Received"} ${transaction.amount} ${transaction.currency}",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = "${if (isOut) "Sent" else "Received"} ${transaction.amount} ${transaction.currency}",
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (transaction.direction == "OUT") MaterialTheme.colorScheme.error else Color(0xFF388E3C)
+                    color = if (isOut) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     PlatformBadge(transaction.platform)
                     if (transaction.balanceAfter != null) {
                         Text(
-                            text = " • Balance: ${transaction.balanceAfter} ${transaction.currency}",
+                            text = "Balance: ${transaction.balanceAfter} ${transaction.currency}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(start = 4.dp)
+                            color = MaterialTheme.colorScheme.outline
                         )
+                    }
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = displayDate,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+
+                if (!transaction.receiptUrl.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val currentContext = LocalContext.current
+                        Surface(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, transaction.receiptUrl.toUri())
+                                currentContext.startActivity(intent)
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (transaction.enrichmentJson != null) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (transaction.enrichmentJson != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Receipt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Receipt",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        if (transaction.enrichmentJson == null) {
+                            IconButton(
+                                onClick = { onEnrich(transaction.id) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = "Enrich",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            Text(
-                text = displayDate,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline
-            )
+        Spacer(modifier = Modifier.height(8.dp))
 
-            if (transaction.serviceFee > 0) {
-                Text(
-                    text = "Fee: ${transaction.serviceFee} ${transaction.currency}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (transaction.serviceFee > 0) {
+                    Text(
+                        text = "Service fee: ${transaction.serviceFee} ${transaction.currency}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
             }
 
             if (!transaction.reason.isNullOrBlank()) {
                 Text(
-                    text = "Reason: ${transaction.reason}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
+                    text = transaction.reason,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        Text(
-            text = "Category",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.Category,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Category",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         CategoryChips(
             direction = transaction.direction,
             selectedCategory = selectedCategory,
@@ -645,22 +923,32 @@ fun TransactionEditBottomSheet(
                 onSaveContext(transaction.id, it, null)
             }
         )
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        Text(
-            text = "Note",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.EditNote,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Note",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         OutlinedTextField(
             value = noteText,
             onValueChange = { noteText = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Add note") },
+            placeholder = { Text("Add a note about this transaction") },
+            shape = RoundedCornerShape(12.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(
                 onDone = {
@@ -675,7 +963,11 @@ fun TransactionEditBottomSheet(
                     focusManager.clearFocus()
                     onDismiss()
                 }) {
-                    Icon(imageVector = Icons.Default.Check, contentDescription = "Save Note")
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Save Note",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         )
