@@ -12,6 +12,9 @@ interface AccountDao {
     @Query("SELECT * FROM accounts")
     fun getAllAccounts(): Flow<List<Account>>
 
+    @Query("SELECT * FROM accounts")
+    suspend fun getAllAccountsInternal(): List<Account>
+
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun getAccountById(id: Int): Account?
 

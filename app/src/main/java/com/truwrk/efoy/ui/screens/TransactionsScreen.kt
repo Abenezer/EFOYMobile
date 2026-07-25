@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
@@ -338,7 +339,7 @@ private fun TransactionsHeaderPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf("All", "In", "Out").forEach { option ->
+                listOf("All", "In", "Out", "Transfer").forEach { option ->
                     val isSelected = directionFilter == option
                     FilterChip(
                         selected = isSelected,
@@ -347,11 +348,20 @@ private fun TransactionsHeaderPanel(
                             onCategoryFilterChange(null)
                         },
                         label = {
-                            Text(
-                                text = option,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
-                            )
+                            if (option == "Transfer") {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                                    contentDescription = "Transfer",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
+                                )
+                            } else {
+                                Text(
+                                    text = option,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
+                                )
+                            }
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Color.White.copy(alpha = 0.2f),
@@ -833,10 +843,16 @@ fun TransactionCard(
         }
     }
 
-    val secondaryText = remember(context?.textNote, transaction.reason, partyNameDisplay) {
+    val secondaryText = remember(context?.textNote, transaction.reason, partyNameDisplay, item.counterpartyAccount) {
         val note = context?.textNote
         val reason = transaction.reason
+        val cpAccount = item.counterpartyAccount
         buildString {
+            if (cpAccount != null) {
+                append(if (isOut) "To " else "From ")
+                append(cpAccount.name)
+                if (!partyNameDisplay.isNullOrBlank() || !reason.isNullOrBlank()) append(" • ")
+            }
             if (!note.isNullOrBlank() && !reason.isNullOrBlank()) {
                 append(reason)
                 if (!partyNameDisplay.isNullOrBlank()) append(" • ")
@@ -893,6 +909,25 @@ fun TransactionCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             PlatformBadge(transaction.platform)
+                            
+                            if (transaction.movementType == "InternalTransfer") {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Internal Transfer",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+
                             if (context?.assignedCategory != null) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
@@ -1107,6 +1142,25 @@ fun TransactionEditBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PlatformBadge(transaction.platform)
+                    
+                    if (transaction.movementType == "InternalTransfer") {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                            )
+                        ) {
+                            Text(
+                                text = "Internal Transfer",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
                     if (transaction.balanceAfter != null) {
                         Text(
                             text = "Balance: ${transaction.balanceAfter} ${transaction.currency}",

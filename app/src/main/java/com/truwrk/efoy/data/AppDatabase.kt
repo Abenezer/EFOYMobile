@@ -12,10 +12,12 @@ import kotlinx.coroutines.Dispatchers
 
 @Database(
     entities = [Transaction::class, TransactionContext::class, Account::class],
-    version = 11,
+    version = 13,
     autoMigrations = [
         AutoMigration(from = 9, to = 10),
-        AutoMigration(from = 10, to = 11)
+        AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
+        AutoMigration(from = 12, to = 13)
     ],
     exportSchema = true
 )
@@ -27,6 +29,10 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
+
+        fun setTestInstance(instance: AppDatabase?) {
+            INSTANCE = instance
+        }
 
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {

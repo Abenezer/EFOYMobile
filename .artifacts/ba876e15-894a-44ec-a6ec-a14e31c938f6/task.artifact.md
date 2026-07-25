@@ -1,0 +1,16 @@
+- [x] Update `Transaction` entity with `counterpartyAccountId`
+- [x] Upgrade `AppDatabase` to version 12 with auto-migration
+- [x] Implement `detectInterAccountTransaction` logic in `AccountManager`
+    - [x] Match counterparty account using existing regex logic
+    - [x] Link both transactions if matching "leg" found
+    - [x] Auto-categorize as "Transfer"
+- [x] Verify implementation with manual/unit tests
+- [x] Add `movementType` to `Transaction` entity
+- [x] Upgrade `AppDatabase` to version 13 with auto-migration
+- [x] Update `AccountManager` to set `movementType` on detected transfers
+- [x] Update `TransactionDao` with `movementType` filter support
+- [x] Update `MainActivity` for filter integration
+- [x] Update `TransactionsScreen` UI
+    - [x] Add Transfer filter chip with icon
+    - [x] Add "Internal Transfer" labels in list and details
+- [x] Update unit and instrumented tests

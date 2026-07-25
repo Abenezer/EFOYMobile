@@ -140,6 +140,8 @@ fun MainScreen() {
                     "Out" -> "OUT"
                     else -> null
                 }
+                val movement = if (directionFilter == "Transfer") "InternalTransfer" else null
+                
                 val accId = if (accountFilter == "ALL") {
                     null
                 } else {
@@ -147,7 +149,12 @@ fun MainScreen() {
                         database.accountDao().getAccountByName(accountFilter)
                     }?.id
                 }
-                database.transactionDao().getFilteredTransactionsPagedFull(dir, accId, selectedCategory)
+                database.transactionDao().getFilteredTransactionsPagedFull(
+                    direction = dir,
+                    accountId = accId,
+                    category = selectedCategory,
+                    movType = movement
+                )
             }
         )
     }

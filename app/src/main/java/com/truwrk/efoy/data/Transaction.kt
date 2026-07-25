@@ -37,5 +37,7 @@ data class Transaction(
     val transactionDate: Long? = null,
     val transactionType: String? = null,
     val enrichmentJson: String? = null,
-    val metaDataJson: String? = null
+    val metaDataJson: String? = null,
+    val counterpartyAccountId: Int? = null,
+    val movementType: String? = null
 )

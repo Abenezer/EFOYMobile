@@ -9,5 +9,10 @@ data class TransactionWithContext(
         parentColumns = ["id"],
         entityColumns = ["transactionId"]
     )
-    val context: TransactionContext?
+    val context: TransactionContext?,
+    @Relation(
+        parentColumns = ["counterpartyAccountId"],
+        entityColumns = ["id"]
+    )
+    val counterpartyAccount: Account?
 )

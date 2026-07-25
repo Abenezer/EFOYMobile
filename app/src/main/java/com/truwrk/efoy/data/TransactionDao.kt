@@ -44,12 +44,18 @@ interface TransactionDao {
     @Query("""
         SELECT transactions.* FROM transactions
         LEFT JOIN transaction_contexts ON transactions.id = transaction_contexts.transactionId
-        WHERE (:direction IS NULL OR transactions.direction = :direction)
-        AND (:accountId IS NULL OR transactions.accountId = :accountId)
+        WHERE (:direction IS NULL OR direction = :direction)
+        AND (:accountId IS NULL OR accountId = :accountId)
         AND (:category IS NULL OR transaction_contexts.assignedCategory = :category)
+        AND (:movType IS NULL OR movementType = :movType)
         ORDER BY transactions.transactionDate DESC, transactions.timestamp DESC
     """)
-    fun getFilteredTransactionsPagedFull(direction: String?, accountId: Int?, category: String?): PagingSource<Int, TransactionWithContext>
+    fun getFilteredTransactionsPagedFull(
+        direction: String?,
+        accountId: Int?,
+        category: String?,
+        movType: String?
+    ): PagingSource<Int, TransactionWithContext>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(transaction: Transaction): Long
@@ -79,6 +85,22 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE receiptUrl = :receiptUrl LIMIT 1")
     suspend fun getTransactionByReceiptUrl(receiptUrl: String): Transaction?
+
+    @Query("""
+        SELECT * FROM transactions 
+        WHERE amount = :amount 
+        AND accountId = :accountId 
+        AND direction = :direction 
+        AND (transactionDate BETWEEN :startTime AND :endTime OR timestamp BETWEEN :startTime AND :endTime)
+        ORDER BY ABS(COALESCE(transactionDate, timestamp) - :startTime) ASC
+    """)
+    suspend fun findTransactionsByAmountAndAccount(
+        amount: Double,
+        accountId: Int,
+        direction: String,
+        startTime: Long,
+        endTime: Long
+    ): List<Transaction>
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransactionById(id: Int)
