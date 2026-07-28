@@ -8,16 +8,19 @@ import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.paging.PagingSourceDaoReturnTypeConverter
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.truwrk.efoy.sms.SmsTemplateDao
+import com.truwrk.efoy.sms.SmsTemplateEntity
 import kotlinx.coroutines.Dispatchers
 
 @Database(
-    entities = [Transaction::class, TransactionContext::class, Account::class],
-    version = 13,
+    entities = [Transaction::class, TransactionContext::class, Account::class, SmsTemplateEntity::class],
+    version = 14,
     autoMigrations = [
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12),
-        AutoMigration(from = 12, to = 13)
+        AutoMigration(from = 12, to = 13),
+        AutoMigration(from = 13, to = 14)
     ],
     exportSchema = true
 )
@@ -25,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun accountDao(): AccountDao
+    abstract fun smsTemplateDao(): SmsTemplateDao
 
     companion object {
         @Volatile

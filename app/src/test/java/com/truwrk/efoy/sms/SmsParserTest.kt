@@ -1,11 +1,22 @@
 package com.truwrk.efoy.sms
 
 import com.truwrk.efoy.util.DateTimeUtils
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 class SmsParserTest {
+
+    @Before
+    fun setUp() {
+        val jsonFile = File("src/main/assets/sms_templates.json")
+        val jsonString = jsonFile.readText()
+        val config = Json { ignoreUnknownKeys = true }.decodeFromString<SmsConfig>(jsonString)
+        SmsParser.initialize(config)
+    }
 
     @Test
     fun testCbeTransferOut() {

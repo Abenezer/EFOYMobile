@@ -1,0 +1,3 @@
+- [x] Update `WalletScreen.kt` to allow editing `accountNumber` in `EditAccountDialog`.
+- [x] Update `AccountManager.kt` to improve enrichment data accuracy for `accountNumber` and `ownerName`.
+- [x] Verify changes manually or with tests if applicable.

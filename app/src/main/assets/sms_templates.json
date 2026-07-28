@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "platforms": [
+    {
+      "name": "CBE",
+      "senderRegex": "(?i).*CBE.*",
+      "globalExtractors": [
+        { "field": "serviceFee", "regex": "(?i)Service charge of ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "vat", "regex": "(?i)VAT\\(15%\\) of ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "dr", "regex": "(?i)Disaster Recovery\\(5%\\) of\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "balanceAfter", "regex": "(?i)balance is ETB\\s*([\\d,]+\\.?\\d*)" }
+      ],
+      "templates": [
+        {
+          "transactionType": "Transfer",
+          "direction": "OUT",
+          "regex": "(?i)transferred ETB\\s*([\\d,]+\\.?\\d*) from account (.*?) to account (.*?)(?=\\s*\\.|\\s*Thanks|\\s*Your|$)",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2,
+            "destinationAccount": 3
+          },
+          "postProcess": ["cbe_split_parentheses"]
+        },
+        {
+          "transactionType": "Received",
+          "direction": "IN",
+          "regex": "(?i)received ETB\\s*([\\d,]+\\.?\\d*) from account (.*?) to your account (.*?)(?=\\s*\\.|\\s*Thanks|\\s*Your|$)",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2,
+            "destinationAccount": 3
+          },
+          "postProcess": ["cbe_split_parentheses"]
+        },
+        {
+          "transactionType": "Debit",
+          "direction": "OUT",
+          "regex": "(?i)debit transaction of ETB\\s*([\\d,]+\\.?\\d*)\\.?\\s+has occurred on your account (.*?)(?=\\s*\\.|\\s*Thanks|\\s*Your|$)",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2
+          }
+        },
+        {
+          "transactionType": "Credit",
+          "direction": "IN",
+          "regex": "(?i)Account (.*?) has been credited with ETB\\s*([\\d,]+\\.?\\d*)",
+          "mapping": {
+            "destinationAccount": 1,
+            "amount": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "TELEBIRR",
+      "senderRegex": "127",
+      "globalExtractors": [
+        { "field": "transactionNumber", "regex": "(?i)transaction number is\\s*(\\w+)" },
+        { "field": "serviceFee", "regex": "(?i)service fee is\\s*ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "vat", "regex": "(?i)VAT on the service fee is ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "balanceAfter", "regex": "(?i)balance is ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]+\\s+[\\d:]+)" }
+      ],
+      "templates": [
+        {
+          "transactionType": "Transfer",
+          "direction": "OUT",
+          "regex": "(?i)transferred ETB\\s*([\\d,]+\\.?\\d*) to (.*?) on",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2
+          },
+          "postProcess": ["tele_split_parentheses"]
+        },
+        {
+          "transactionType": "Received",
+          "direction": "IN",
+          "regex": "(?i)received\\s+ETB\\s+([\\d,]+\\.?\\d*) by transaction number (\\w+) on .* from (.*?) to your telebirr Account (.*?)(?=\\.)",
+          "mapping": {
+            "amount": 1,
+            "transactionNumber": 2,
+            "sourceAccount": 3,
+            "destinationAccount": 4
+          },
+          "postProcess": ["tele_received_split"]
+        },
+        {
+          "transactionType": "Payment",
+          "direction": "OUT",
+          "regex": "(?i)paid ETB\\s*([\\d,]+\\.?\\d*) for goods purchased from (.*?) on",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2
+          },
+          "postProcess": ["tele_paid_split"]
+        }
+      ]
+    },
+    {
+      "name": "AWASH",
+      "senderRegex": "(?i).*AWASH.*",
+      "globalExtractors": [
+        { "field": "balanceAfter", "regex": "(?i)(?:available balance is now|updated balance is|Your(?:\\s+Available)?\\s+Balance is|balance now is)\\s+(?:ETB\\s+)?([\\d,.-]+\\d*)" },
+        { "field": "transactionDate", "regex": "(?i)(?:on\\s*:\\s*|Date\\s+|on\\s+)([\\d/\\-]+\\s+[\\d:]+)" },
+        { "field": "transactionNumber", "regex": "(?i)(?:Txn ID|Ref|Transaction ID|Transaction Id)[:\\-]?\\s*(\\d+)" },
+        { "field": "charge", "regex": "(?i)charge[-:]?\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "vat", "regex": "(?i)VAT[-:]?\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "reason", "regex": "(?i)Reason-\\s*(.*?)\\s*," }
+      ],
+      "templates": [
+        {
+          "transactionType": "Credit",
+          "direction": "IN",
+          "regex": "(?i)ETB\\s*([\\d,]+\\.?\\d*)\\s+has been credited to your account from\\s+(.*?)\\s+on",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2
+          }
+        },
+        {
+          "transactionType": "Withdrawal",
+          "direction": "OUT",
+          "regex": "(?i)Your withdrawal request of\\s+([\\d,]+\\.?\\d*)\\s+using.*?from your account\\s+(.*?)\\s+on",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2
+          }
+        },
+        {
+          "transactionType": "Send",
+          "direction": "OUT",
+          "regex": "(?i)You\\s+have\\s+sent\\s+ETB\\s+([\\d,]+\\.?\\d*)\\s+To\\s+\\(([^)]+)\\)\\s+-\\s+(.+?)(?=\\s+by|\\s+Transaction|\\s+charge|\\s+Date|\\s*\\.|$)",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2,
+            "receiverName": 3
+          }
+        },
+        {
+          "transactionType": "Transfer to Other Bank",
+          "direction": "OUT",
+          "regex": "(?i)You\\s+have\\s+transferred\\s+to\\s+other\\s+bank\\s+ETB\\s+([\\d,]+\\.?\\d*)\\s+To\\s+(\\d+)\\s+\\((.*?)\\)\\s+In\\s+(.*?)\\s+VAT:\\s*([\\d,]+\\.?\\d*)",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2,
+            "receiverName": 3,
+            "bankInfo": 4
+          },
+          "postProcess": ["awash_other_bank_merge"]
+        },
+        {
+          "transactionType": "Telebirr Transfer",
+          "direction": "OUT",
+          "regex": "(?i)Telebirr\\s+Transfer\\s+of\\s+([\\d,]+\\.?\\d*)\\s+ETB\\s+to\\s+(.*?)\\s+from\\s+(.*?),",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2,
+            "sourceAccount": 3
+          },
+          "postProcess": ["awash_telebirr_split"]
+        },
+        {
+          "transactionType": "Telebirr Agent Transfer",
+          "direction": "OUT",
+          "regex": "(?i)Telebirr\\s+Agent\\s+Transfer\\s+of\\s+([\\d,]+\\.?\\d*)\\s+to\\s+Ac\\s*:\\s*(.*?)\\s+at\\s+agent:\\s*(.*?)\\s*Agent\\s+Code:\\s*(\\d+)",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2,
+            "receiverName": 3,
+            "destinationAccount": 4
+          },
+          "postProcess": ["awash_agent_suffix"]
+        },
+        {
+          "transactionType": "Merchant Payment",
+          "direction": "OUT",
+          "regex": "(?i)Merchant\\s+payment\\s+of\\s+([\\d,]+\\.?\\d*)\\s+ETB\\s+to\\s+(.*?)\\s+for\\s+(.*?)\\s+Ref\\s+(\\d+)",
+          "mapping": {
+            "amount": 1,
+            "receiverName": 2,
+            "reason": 3,
+            "transactionNumber": 4
+          }
+        },
+        {
+          "transactionType": "Debit",
+          "direction": "OUT",
+          "regex": "(?i)your\\s+Account\\s+(.*?)\\s+has\\s+been\\s+Debited\\s+with\\s+ETB\\s+-?([\\d,]+\\.?\\d*)\\s+on",
+          "mapping": {
+            "sourceAccount": 1,
+            "amount": 2
+          }
+        }
+      ]
+    }
+  ]
+}

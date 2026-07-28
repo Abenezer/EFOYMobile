@@ -1,0 +1,4 @@
+- [x] Update `ic_launcher_background.xml` with blue gradient
+- [x] Update `ic_launcher.xml` to use vector background
+- [x] Update `ic_launcher_round.xml` to use vector background
+- [ ] Verify icon appearance

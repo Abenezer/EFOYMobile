@@ -1,0 +1,4 @@
+- `[x]` Update `TransactionDao.kt` with matching queries
+- `[x]` Update `AccountManager.kt` with robust linking logic and 1-hour window
+- `[x]` Update `MainActivity.kt` to trigger linking on manual categorization
+- `[x]` Verify changes with tests or manual check

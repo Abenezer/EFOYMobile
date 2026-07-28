@@ -322,6 +322,7 @@ fun EditAccountDialog(
     onSave: (Account) -> Unit
 ) {
     var name by remember { mutableStateOf(account.name) }
+    var accountNumber by remember { mutableStateOf(account.accountNumber) }
     var ownerName by remember { mutableStateOf(account.ownerName ?: "") }
     var description by remember { mutableStateOf(account.description ?: "") }
 
@@ -334,6 +335,13 @@ fun EditAccountDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Account Name") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = accountNumber,
+                    onValueChange = { accountNumber = it },
+                    label = { Text("Account Number") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -356,6 +364,7 @@ fun EditAccountDialog(
             TextButton(onClick = {
                 onSave(account.copy(
                     name = name,
+                    accountNumber = accountNumber,
                     ownerName = ownerName.ifBlank { null },
                     description = description.ifBlank { null }
                 ))

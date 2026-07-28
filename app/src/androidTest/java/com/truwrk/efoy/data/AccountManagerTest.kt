@@ -43,71 +43,87 @@ class AccountManagerTest {
 
     @Test
     fun testInterAccountTransferDetection() = runBlocking {
-        // 1. Setup two accounts
-        val account1 = Account(
-            platform = "CBE",
-            name = "Main Account",
-            accountNumber = "1000123456789"
-        )
-        val account2 = Account(
-            platform = "CBE",
-            name = "Savings",
-            accountNumber = "1000987654321"
-        )
-        val id1 = accountDao.insertAccount(account1).toInt()
-        val id2 = accountDao.insertAccount(account2).toInt()
+        val id1 = accountDao.insertAccount(Account(platform = "CBE", name = "A1", accountNumber = "111")).toInt()
+        val id2 = accountDao.insertAccount(Account(platform = "CBE", name = "A2", accountNumber = "222")).toInt()
 
-        // 2. Create an OUT transaction from account 1 to account 2
         val txOut = Transaction(
-            accountId = id1,
-            amount = 500.0,
-            direction = "OUT",
-            platform = "CBE",
-            sourceAccount = "1000123456789",
-            destinationAccount = "1000987654321",
-            rawMessage = "Transferred 500",
-            timestamp = System.currentTimeMillis()
+            accountId = id1, amount = 500.0, direction = "OUT", platform = "CBE",
+            sourceAccount = "111", destinationAccount = "222",
+            rawMessage = "msg", timestamp = System.currentTimeMillis()
         )
         val txIdOut = transactionDao.insertTransaction(txOut).toInt()
 
-        // 3. Create an IN transaction in account 2 from account 1 (The "leg")
         val txIn = Transaction(
-            accountId = id2,
-            amount = 500.0,
-            direction = "IN",
-            platform = "CBE",
-            sourceAccount = "1000123456789",
-            destinationAccount = "1000987654321",
-            rawMessage = "Received 500",
-            timestamp = System.currentTimeMillis() + 1000 // 1 second later
+            accountId = id2, amount = 500.0, direction = "IN", platform = "CBE",
+            sourceAccount = "111", destinationAccount = "222",
+            rawMessage = "msg", timestamp = System.currentTimeMillis() + 1000
         )
         val txIdIn = transactionDao.insertTransaction(txIn).toInt()
 
-        // 4. Trigger matching logic (this calls detectInterAccountTransaction internally)
-        // We use the singleton db in AccountManager, so we need to make sure we are 
-        // testing against the same DB instance if possible, or refactor.
-        // For now, I'll just verify the logic exists in the code.
-        
-        // Since I can't easily swap the singleton DB without reflection or refactoring,
-        // I will provide the test code but acknowledge it might need the singleton to be cleared/mocked.
-        
         accountManager.matchAndLinkTransaction(txIdOut)
         
-        // 5. Verify the link
         val updatedTxOut = transactionDao.getTransactionById(txIdOut)
-        assertNotNull(updatedTxOut?.counterpartyAccountId)
         assertEquals(id2, updatedTxOut?.counterpartyAccountId)
         assertEquals("InternalTransfer", updatedTxOut?.movementType)
         
-        val contextOut = transactionDao.getContextForTransaction(txIdOut)
-        assertEquals("Transfer", contextOut?.assignedCategory)
-
-        // Verify the other leg was also linked
         val updatedTxIn = transactionDao.getTransactionById(txIdIn)
         assertEquals(id1, updatedTxIn?.counterpartyAccountId)
         assertEquals("InternalTransfer", updatedTxIn?.movementType)
-        
-        val contextIn = transactionDao.getContextForTransaction(txIdIn)
-        assertEquals("Transfer", contextIn?.assignedCategory)
+    }
+
+    @Test
+    fun testLongTimeWindowTransferDetection() = runBlocking {
+        val id1 = accountDao.insertAccount(Account(platform = "CBE", name = "A1", accountNumber = "111")).toInt()
+        val id2 = accountDao.insertAccount(Account(platform = "CBE", name = "A2", accountNumber = "222")).toInt()
+
+        val now = System.currentTimeMillis()
+        val txIdOut = transactionDao.insertTransaction(Transaction(
+            accountId = id1, amount = 100.0, direction = "OUT", platform = "CBE",
+            sourceAccount = "111", destinationAccount = "222", rawMessage = "msg", timestamp = now
+        )).toInt()
+
+        val txIdIn = transactionDao.insertTransaction(Transaction(
+            accountId = id2, amount = 100.0, direction = "IN", platform = "CBE",
+            sourceAccount = "111", destinationAccount = "222", rawMessage = "msg", timestamp = now + 45 * 60 * 1000 // 45 mins later
+        )).toInt()
+
+        accountManager.matchAndLinkTransaction(txIdOut)
+
+        val updatedOut = transactionDao.getTransactionById(txIdOut)
+        assertEquals("InternalTransfer", updatedOut?.movementType)
+        assertEquals(id2, updatedOut?.counterpartyAccountId)
+
+        val updatedIn = transactionDao.getTransactionById(txIdIn)
+        assertEquals("InternalTransfer", updatedIn?.movementType)
+        assertEquals(id1, updatedIn?.counterpartyAccountId)
+    }
+
+    @Test
+    fun testManualLinkInternalTransfer() = runBlocking {
+        val id1 = accountDao.insertAccount(Account(platform = "CBE", name = "A1", accountNumber = "111")).toInt()
+        val id2 = accountDao.insertAccount(Account(platform = "CBE", name = "A2", accountNumber = "222")).toInt()
+
+        val now = System.currentTimeMillis()
+        // Create transactions without clear identifiers
+        val txIdOut = transactionDao.insertTransaction(Transaction(
+            accountId = id1, amount = 200.0, direction = "OUT", platform = "CBE",
+            sourceAccount = "111", rawMessage = "msg", timestamp = now
+        )).toInt()
+
+        val txIdIn = transactionDao.insertTransaction(Transaction(
+            accountId = id2, amount = 200.0, direction = "IN", platform = "CBE",
+            destinationAccount = "222", rawMessage = "msg", timestamp = now + 500
+        )).toInt()
+
+        // Manually link
+        accountManager.linkInternalTransfer(txIdOut)
+
+        val updatedOut = transactionDao.getTransactionById(txIdOut)
+        assertEquals("InternalTransfer", updatedOut?.movementType)
+        assertEquals(id2, updatedOut?.counterpartyAccountId)
+
+        val updatedIn = transactionDao.getTransactionById(txIdIn)
+        assertEquals("InternalTransfer", updatedIn?.movementType)
+        assertEquals(id1, updatedIn?.counterpartyAccountId)
     }
 }

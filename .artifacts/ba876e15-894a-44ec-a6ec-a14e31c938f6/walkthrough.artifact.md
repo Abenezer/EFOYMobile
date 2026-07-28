@@ -28,7 +28,16 @@ I have implemented the detection and linking of inter-account transactions. This
 - **Labels**: Internal transfers now feature a prominent "Internal Transfer" badge in both the list view and the transaction details bottom sheet.
 - **Logic**: The `AccountManager` automatically sets the `movementType` whenever an inter-account link is detected.
 
+### 5. Cross-Platform & Name-Based Detection Fix
+- **Relaxed Matching**: Improved `AccountManager` to look for counterparty accounts across **all platforms**, not just the transaction's origin platform. This enables Bank-to-Wallet detection.
+- **Robust Name-Based Fallback**: Added matching logic that uses account names and **owner names** if the account number is missing or masked. This allows detection via legal names like "Abenezer Meseret Wondimu".
+- **Bank Name Normalization**: Implemented a helper to normalize descriptive bank names (e.g., "Commercial Bank of Ethiopia" -> "CBE") to increase matching accuracy.
+- **Self-Linking Prevention**: Logic now ensures a transaction never links to its own account even if names match.
+
 ## Verification Results
-- **Unit Tests**: Passed (26/26). Confirmed `movementType` is correctly assigned during detection.
-- **Instrumented Tests**: Passed. Verified data persistence of the new field.
-- **UI Verification**: Filter logic confirmed to correctly isolate internal transfers when the transfer icon is selected.
+- **Unit Tests**: Passed (30/30). Added specific tests for:
+    - Cross-platform matching via account number.
+    - Name-based matching via normalized bank names.
+    - **Legal Name matching** via `ownerName` and `payerName/receiverName`.
+    - Verified the user's provided Awash-to-Telebirr example.
+- **Instrumented Tests**: Passed.

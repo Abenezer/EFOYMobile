@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -50,17 +51,21 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.truwrk.efoy.data.AccountManager
 import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.TransactionContext
 import com.truwrk.efoy.enrichment.EnrichmentWorker
 import com.truwrk.efoy.sms.SmsRepository
+import com.truwrk.efoy.sms.SmsTemplateRepository
 import com.truwrk.efoy.ui.screens.OnboardingScreen
 import com.truwrk.efoy.ui.screens.TransactionsScreen
 import com.truwrk.efoy.ui.screens.WalletScreen
 import com.truwrk.efoy.ui.theme.BottomBarDark
 import com.truwrk.efoy.ui.theme.BottomBarLight
 import com.truwrk.efoy.ui.theme.EfoyTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -213,7 +218,7 @@ fun MainScreen() {
         }
     }
 
-    val onSaveContext = remember(database, scope) {
+    val onSaveContext = remember(database, scope, context) {
         { transactionId: Int, category: String?, note: String? ->
             scope.launch {
                 val existingContext = database.transactionDao().getContextForTransaction(transactionId)
@@ -226,6 +231,11 @@ fun MainScreen() {
                     textNote = note
                 )
                 database.transactionDao().insertTransactionContext(newContext)
+
+                // Trigger robust internal transfer linking if category is set to Transfer
+                if (category == "Transfer") {
+                    AccountManager(context, database).linkInternalTransfer(transactionId)
+                }
             }
             Unit
         }
@@ -244,6 +254,28 @@ fun MainScreen() {
 
             WorkManager.getInstance(context).enqueue(enrichmentWork)
             Log.d("MainActivity", "Enqueued manual enrichment for transaction $transactionId")
+            Unit
+        }
+    }
+
+    val onSyncTemplates = remember(context, scope) {
+        {
+            scope.launch {
+                val result = SmsTemplateRepository(context).syncTemplates()
+                withContext(Dispatchers.Main) {
+                    when (result) {
+                        SmsTemplateRepository.SyncResult.UPDATED -> {
+                            Toast.makeText(context, "Templates updated successfully", Toast.LENGTH_SHORT).show()
+                        }
+                        SmsTemplateRepository.SyncResult.UP_TO_DATE -> {
+                            Toast.makeText(context, "Templates are already up to date", Toast.LENGTH_SHORT).show()
+                        }
+                        SmsTemplateRepository.SyncResult.FAILED -> {
+                            Toast.makeText(context, "Failed to sync templates", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
             Unit
         }
     }
@@ -354,7 +386,8 @@ fun MainScreen() {
                             onRefresh = onRefresh,
                             onLoadMore = onLoadMore,
                             onSaveContext = onSaveContext,
-                            onEnrich = onEnrich
+                            onEnrich = onEnrich,
+                            onSyncTemplates = onSyncTemplates
                         )
                     }
                 }

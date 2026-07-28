@@ -51,63 +51,174 @@ class AccountManagerUnitTest {
         val matched4 = accountManager.findAccountByIdentifier(accounts, "1000****789", "CBE")
         assertEquals(2, matched4?.id)
         
-        // 4. Platform mismatch
-        val matched5 = accountManager.findAccountByIdentifier(accounts, "1000123456789", "TELEBIRR")
-        assertNull(matched5)
+        // 4. Cross-platform match (Relaxed platform restriction)
+        val matched5 = accountManager.findAccountByIdentifier(accounts, "251912345678", "CBE")
+        assertEquals(3, matched5?.id)
     }
 
     @Test
-    fun testInterAccountDetectionFlow() {
-        runBlocking {
-            val id1 = 1
-            val id2 = 2
-            
-            val account2 = Account(id = id2, platform = "CBE", name = "A2", accountNumber = "222")
-            
-            val txOut = Transaction(
-                id = 101,
-                accountId = id1,
-                amount = 100.0,
-                direction = "OUT",
-                platform = "CBE",
-                sourceAccount = "111",
-                destinationAccount = "222",
-                rawMessage = "Send",
-                timestamp = 1000
-            )
+    fun testBankNameNormalization() {
+        assertEquals("cbe", accountManager.normalizeCounterpartyName("Commercial Bank of Ethiopia"))
+        assertEquals("awash", accountManager.normalizeCounterpartyName("Awash International Bank S C"))
+        assertEquals("telebirr", accountManager.normalizeCounterpartyName("Telebirr Account"))
+    }
 
-            val txIn = Transaction(
-                id = 102,
-                accountId = id2,
-                amount = 100.0,
-                direction = "IN",
-                platform = "CBE",
-                sourceAccount = "111",
-                destinationAccount = "222",
-                rawMessage = "Receive",
-                timestamp = 1100
-            )
+    @Test
+    fun testFindAccountByName() {
+        val accounts = listOf(
+            Account(id = 1, platform = "AWASH", name = "My Awash", accountNumber = "01320"),
+            Account(id = 2, platform = "CBE", name = "CBE Account", ownerName = "John Doe", accountNumber = "1000")
+        )
 
-            // Mock DAO responses
-            whenever(transactionDao.getTransactionById(101)).doReturn(txOut)
-            whenever(accountDao.getAllAccountsInternal()).doReturn(listOf(account2))
-            whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any()))
-                .doReturn(listOf(txIn))
-            whenever(transactionDao.getContextForTransaction(any())).doReturn(null)
+        // Match by part of name
+        assertEquals(1, accountManager.findAccountByName(accounts, "awash")?.id)
+        // Match by owner name
+        assertEquals(2, accountManager.findAccountByName(accounts, "john")?.id)
+    }
 
-            // Run detection
-            accountManager.detectInterAccountTransaction(101)
+    @Test
+    fun testCrossPlatformTransferDetection() = runBlocking {
+        // Setup accounts: Awash and Telebirr
+        val idAwash = 1
+        val idTele = 2
+        val accountAwash = Account(id = idAwash, platform = "AWASH", name = "Awash Main", accountNumber = "01320920328000")
+        val accountTele = Account(id = idTele, platform = "TELEBIRR", name = "My Telebirr", accountNumber = "251912131441")
+        
+        whenever(accountDao.getAllAccountsInternal()).doReturn(listOf(accountAwash, accountTele))
+        whenever(transactionDao.getContextForTransaction(any())).doReturn(null)
 
-            // Verify calls
-            verify(transactionDao).updateTransaction(txOut.copy(
-                counterpartyAccountId = id2,
-                movementType = "InternalTransfer"
-            ))
-            verify(transactionDao).updateTransaction(txIn.copy(
-                counterpartyAccountId = id1,
-                movementType = "InternalTransfer"
-            ))
-            verify(transactionDao, org.mockito.Mockito.times(2)).insertTransactionContext(any())
-        }
+        // --- Message 1: Awash OUT to Telebirr ---
+        val txAwashOut = Transaction(
+            id = 101,
+            accountId = idAwash,
+            amount = 1000.0,
+            direction = "OUT",
+            platform = "AWASH",
+            sourceAccount = "01320920328000/BANK",
+            destinationAccount = "251912131441",
+            rawMessage = "Awash to Telebirr",
+            timestamp = 2000000
+        )
+        whenever(transactionDao.getTransactionById(101)).doReturn(txAwashOut)
+        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any())).doReturn(emptyList())
+
+        accountManager.detectInterAccountTransaction(101)
+        
+        verify(transactionDao).updateTransaction(txAwashOut.copy(
+            counterpartyAccountId = idTele,
+            movementType = "InternalTransfer"
+        ))
+
+        // --- Message 2: Telebirr IN from Awash ---
+        val txTeleIn = Transaction(
+            id = 102,
+            accountId = idTele,
+            amount = 1000.0,
+            direction = "IN",
+            platform = "TELEBIRR",
+            sourceAccount = "Awash International Bank S C",
+            destinationAccount = "251912131441",
+            rawMessage = "Telebirr from Awash",
+            timestamp = 2000100
+        )
+        whenever(transactionDao.getTransactionById(102)).doReturn(txTeleIn)
+        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any())).doReturn(listOf(txAwashOut))
+
+        accountManager.detectInterAccountTransaction(102)
+
+        verify(transactionDao).updateTransaction(txTeleIn.copy(
+            counterpartyAccountId = idAwash,
+            movementType = "InternalTransfer"
+        ))
+    }
+
+    @Test
+    fun testLegalNameMatchDetection() = runBlocking {
+        val id1 = 1
+        val id2 = 2
+        val legalName = "Abenezer Meseret Wondimu"
+        
+        val account1 = Account(id = id1, platform = "CBE", name = "My CBE", accountNumber = "1000", ownerName = legalName)
+        val account2 = Account(id = id2, platform = "TELEBIRR", name = "My Tele", accountNumber = "2519", ownerName = legalName)
+        
+        // When checking for account 2, it should only see account 1 as a candidate
+        whenever(accountDao.getAllAccountsInternal()).doReturn(listOf(account1, account2))
+        whenever(transactionDao.getContextForTransaction(any())).doReturn(null)
+
+        // Incoming transaction to Telebirr where payer is "Abenezer ..."
+        val txTeleIn = Transaction(
+            id = 101,
+            accountId = id2,
+            amount = 100.0,
+            direction = "IN",
+            platform = "TELEBIRR",
+            sourceAccount = "UNKNOWN",
+            payerName = legalName,
+            destinationAccount = "2519",
+            rawMessage = "Received from $legalName",
+            timestamp = 1000
+        )
+        whenever(transactionDao.getTransactionById(101)).doReturn(txTeleIn)
+        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any())).doReturn(emptyList())
+
+        accountManager.detectInterAccountTransaction(101)
+
+        verify(transactionDao).updateTransaction(txTeleIn.copy(
+            counterpartyAccountId = id1,
+            movementType = "InternalTransfer"
+        ))
+    }
+
+    @Test
+    fun testInterAccountDetectionFlow() = runBlocking {
+        val id1 = 1
+        val id2 = 2
+        
+        val account2 = Account(id = id2, platform = "CBE", name = "A2", accountNumber = "222")
+        
+        val txOut = Transaction(
+            id = 101,
+            accountId = id1,
+            amount = 100.0,
+            direction = "OUT",
+            platform = "CBE",
+            sourceAccount = "111",
+            destinationAccount = "222",
+            rawMessage = "Send",
+            timestamp = 1000
+        )
+
+        val txIn = Transaction(
+            id = 102,
+            accountId = id2,
+            amount = 100.0,
+            direction = "IN",
+            platform = "CBE",
+            sourceAccount = "111",
+            destinationAccount = "222",
+            rawMessage = "Receive",
+            timestamp = 1100
+        )
+
+        // Mock DAO responses
+        whenever(transactionDao.getTransactionById(101)).doReturn(txOut)
+        whenever(accountDao.getAllAccountsInternal()).doReturn(listOf(account2))
+        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any()))
+            .doReturn(listOf(txIn))
+        whenever(transactionDao.getContextForTransaction(any())).doReturn(null)
+
+        // Run detection
+        accountManager.detectInterAccountTransaction(101)
+
+        // Verify calls
+        verify(transactionDao).updateTransaction(txOut.copy(
+            counterpartyAccountId = id2,
+            movementType = "InternalTransfer"
+        ))
+        verify(transactionDao).updateTransaction(txIn.copy(
+            counterpartyAccountId = id1,
+            movementType = "InternalTransfer"
+        ))
+        verify(transactionDao, org.mockito.Mockito.times(2)).insertTransactionContext(any())
     }
 }

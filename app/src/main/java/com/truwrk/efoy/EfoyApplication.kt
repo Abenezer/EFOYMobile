@@ -5,11 +5,13 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.truwrk.efoy.worker.SmsPollingWorker
+import com.truwrk.efoy.sms.SmsParser
 import java.util.concurrent.TimeUnit
 
 class EfoyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        SmsParser.initialize(this)
         schedulePolling()
     }
 

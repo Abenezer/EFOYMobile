@@ -117,7 +117,8 @@ fun TransactionsScreen(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onSaveContext: (Int, String?, String?) -> Unit,
-    onEnrich: (Int) -> Unit
+    onEnrich: (Int) -> Unit,
+    onSyncTemplates: () -> Unit
 ) {
     var accountExpanded by remember { mutableStateOf(false) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
@@ -156,6 +157,7 @@ fun TransactionsScreen(
 
         TransactionsHeader(
             count = if (searchQuery.isNotBlank()) searchResults.size else transactions.itemCount,
+            onSyncTemplates = onSyncTemplates,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
@@ -609,20 +611,29 @@ private fun EmptySearchResult() {
 }
 
 @Composable
-private fun TransactionsHeader(count: Int, modifier: Modifier = Modifier) {
+private fun TransactionsHeader(
+    count: Int,
+    onSyncTemplates: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.Receipt,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+                onClick = onSyncTemplates,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Receipt,
+                    contentDescription = "Sync Templates",
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = "Transactions",
                 style = MaterialTheme.typography.titleLarge,

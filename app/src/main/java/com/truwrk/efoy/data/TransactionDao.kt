@@ -86,20 +86,24 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE receiptUrl = :receiptUrl LIMIT 1")
     suspend fun getTransactionByReceiptUrl(receiptUrl: String): Transaction?
 
+    @Query("SELECT * FROM transactions WHERE transactionNumber = :transactionNumber AND id != :excludeId LIMIT 1")
+    suspend fun getTransactionByNumberExcluding(transactionNumber: String, excludeId: Int): Transaction?
+
     @Query("""
         SELECT * FROM transactions 
         WHERE amount = :amount 
-        AND accountId = :accountId 
+        AND accountId != :excludeAccountId 
         AND direction = :direction 
         AND (transactionDate BETWEEN :startTime AND :endTime OR timestamp BETWEEN :startTime AND :endTime)
-        ORDER BY ABS(COALESCE(transactionDate, timestamp) - :startTime) ASC
+        ORDER BY ABS(COALESCE(transactionDate, timestamp) - :targetTime) ASC
     """)
-    suspend fun findTransactionsByAmountAndAccount(
+    suspend fun findMatchingTransferLeg(
         amount: Double,
-        accountId: Int,
+        excludeAccountId: Int,
         direction: String,
         startTime: Long,
-        endTime: Long
+        endTime: Long,
+        targetTime: Long
     ): List<Transaction>
 
     @Query("DELETE FROM transactions WHERE id = :id")
