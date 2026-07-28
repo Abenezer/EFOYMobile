@@ -4,7 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 object DateTimeUtils {
-    private val DISPLAY_FORMAT = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
+    private val DISPLAY_FORMAT = SimpleDateFormat("EEE MMM dd, HH:mm", Locale.getDefault())
 
     private val PARSE_FORMATS = listOf(
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") },

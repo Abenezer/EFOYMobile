@@ -35,6 +35,26 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material.icons.outlined.LocalOffer
+import com.truwrk.efoy.data.Tag
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.window.Popup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -114,15 +134,19 @@ fun TransactionsScreen(
     onAccountFilterChange: (String) -> Unit,
     selectedCategory: String?,
     onCategoryFilterChange: (String?) -> Unit,
+    selectedTags: Set<String>,
+    onTagsFilterChange: (Set<String>) -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onSaveContext: (Int, String?, String?) -> Unit,
+    onUpdateTags: (Int, List<String>) -> Unit,
+    allTags: List<Tag>,
     onEnrich: (Int) -> Unit,
     onSyncTemplates: () -> Unit
 ) {
     var accountExpanded by remember { mutableStateOf(false) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(transactions.loadState) {
@@ -152,7 +176,10 @@ fun TransactionsScreen(
             accountExpanded = accountExpanded,
             onAccountExpandedChange = { accountExpanded = it },
             selectedCategory = selectedCategory,
-            onCategoryFilterChange = onCategoryFilterChange
+            onCategoryFilterChange = onCategoryFilterChange,
+            allTags = allTags,
+            selectedTags = selectedTags,
+            onTagsFilterChange = onTagsFilterChange
         )
 
         TransactionsHeader(
@@ -210,6 +237,8 @@ fun TransactionsScreen(
                 onSaveContext = { id, cat, note ->
                     onSaveContext(id, cat, note)
                 },
+                onUpdateTags = onUpdateTags,
+                allTags = allTags,
                 onEnrich = onEnrich,
                 onDismiss = {
                     scope.launch { sheetState.hide() }.invokeOnCompletion {
@@ -240,9 +269,13 @@ private fun TransactionsHeaderPanel(
     accountExpanded: Boolean,
     onAccountExpandedChange: (Boolean) -> Unit,
     selectedCategory: String?,
-    onCategoryFilterChange: (String?) -> Unit
+    onCategoryFilterChange: (String?) -> Unit,
+    allTags: List<Tag>,
+    selectedTags: Set<String>,
+    onTagsFilterChange: (Set<String>) -> Unit
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
+    var showTagsFilter by remember { mutableStateOf(false) }
 
     val directionCategories = remember(directionFilter) {
         when (directionFilter) {
@@ -294,43 +327,92 @@ private fun TransactionsHeaderPanel(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
         ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text("Search", color = Color.White.copy(alpha = 0.5f))
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = Color.White.copy(alpha = 0.6f)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text("Search", color = Color.White.copy(alpha = 0.5f))
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search",
+                            tint = Color.White.copy(alpha = 0.6f)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Clear search",
+                                    tint = Color.White.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.White.copy(alpha = 0.12f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White.copy(alpha = 0.8f)
                     )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
+                )
+
+                val tagsLabel = if (selectedTags.isEmpty()) "Tags" else "Tags (${selectedTags.size})"
+                FilterChip(
+                    selected = selectedTags.isNotEmpty(),
+                    onClick = { showTagsFilter = true },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selectedTags.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Clear tags",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = Color.White.copy(alpha = 0.8f)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = tagsLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selectedTags.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    },
+                    trailingIcon = {
+                        if (selectedTags.isEmpty()) {
                             Icon(
-                                imageVector = Icons.Default.Clear,
-                                contentDescription = "Clear search",
+                                imageVector = Icons.Outlined.LocalOffer,
+                                contentDescription = "Filter by tags",
+                                modifier = Modifier.size(16.dp),
                                 tint = Color.White.copy(alpha = 0.6f)
                             )
                         }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                textStyle = MaterialTheme.typography.bodyMedium,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.12f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White.copy(alpha = 0.8f)
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Color.White.copy(alpha = 0.2f),
+                        containerColor = Color.Transparent
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedTags.isNotEmpty()) Color.White.copy(alpha = 0.4f)
+                        else Color.White.copy(alpha = 0.2f)
+                    )
                 )
-            )
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -527,6 +609,15 @@ private fun TransactionsHeaderPanel(
                 }
             }
         }
+    }
+
+    if (showTagsFilter) {
+        TagsFilterBottomSheet(
+            allTags = allTags,
+            selectedTags = selectedTags,
+            onTagsChanged = onTagsFilterChange,
+            onDismiss = { showTagsFilter = false }
+        )
     }
 
     if (showDatePicker) {
@@ -812,6 +903,7 @@ private fun categoryEmoji(category: String): String = when (category) {
     else -> category
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransactionCard(
     item: TransactionWithContext,
@@ -915,9 +1007,10 @@ fun TransactionCard(
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             PlatformBadge(transaction.platform)
                             
@@ -953,6 +1046,21 @@ fun TransactionCard(
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+
+                            item.tags.forEach { tag ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Text(
+                                        text = tag.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -992,7 +1100,7 @@ fun TransactionCard(
                     )
                 }
 
-                if (!hasContext) {
+                if (!hasContext && item.tags.isEmpty()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1110,10 +1218,13 @@ fun CategoryChips(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransactionEditBottomSheet(
     item: TransactionWithContext,
     onSaveContext: (Int, String?, String?) -> Unit,
+    onUpdateTags: (Int, List<String>) -> Unit,
+    allTags: List<Tag>,
     onEnrich: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1123,6 +1234,8 @@ fun TransactionEditBottomSheet(
 
     var noteText by remember(context?.textNote) { mutableStateOf(context?.textNote ?: "") }
     var selectedCategory by remember(context?.assignedCategory) { mutableStateOf(context?.assignedCategory) }
+    var currentTags by remember(item.tags) { mutableStateOf(item.tags.map { it.name }) }
+
     val focusManager = LocalFocusManager.current
 
     val displayDate = remember(transaction.transactionDate, transaction.timestamp) {
@@ -1134,6 +1247,9 @@ fun TransactionEditBottomSheet(
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .padding(bottom = 32.dp)
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .navigationBarsPadding()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1277,6 +1393,10 @@ fun TransactionEditBottomSheet(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        HorizontalDivider(modifier = Modifier.alpha(0.3f))
+        
+        Spacer(modifier = Modifier.height(16.dp))
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = Icons.Outlined.Category,
@@ -1303,7 +1423,35 @@ fun TransactionEditBottomSheet(
             }
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.LocalOffer,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Tags",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        TagInput(
+            allTags = allTags,
+            currentTags = currentTags,
+            onTagsChanged = { newTags ->
+                currentTags = newTags
+                onUpdateTags(transaction.id, newTags)
+            }
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -1333,22 +1481,238 @@ fun TransactionEditBottomSheet(
                 onDone = {
                     onSaveContext(transaction.id, null, noteText)
                     focusManager.clearFocus()
-                    onDismiss()
                 }
             ),
             trailingIcon = {
-                IconButton(onClick = {
-                    onSaveContext(transaction.id, null, noteText)
-                    focusManager.clearFocus()
-                    onDismiss()
-                }) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Save Note",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                if (noteText.isNotBlank()) {
+                    IconButton(onClick = {
+                        onSaveContext(transaction.id, null, noteText)
+                        focusManager.clearFocus()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Save Note",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TagsFilterBottomSheet(
+    allTags: List<Tag>,
+    selectedTags: Set<String>,
+    onTagsChanged: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 40.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Filter by Tags",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                if (selectedTags.isNotEmpty()) {
+                    TextButton(onClick = { onTagsChanged(emptySet()) }) {
+                        Text("Clear All")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (allTags.isEmpty()) {
+                Text(
+                    text = "No tags found",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(vertical = 32.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(allTags) { tag ->
+                        val isSelected = selectedTags.contains(tag.name)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val newSet = if (isSelected) selectedTags - tag.name else selectedTags + tag.name
+                                    onTagsChanged(newSet)
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = null
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = tag.name,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Show Results")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun TagInput(
+    allTags: List<Tag>,
+    currentTags: List<String>,
+    onTagsChanged: (List<String>) -> Unit
+) {
+    var tagText by remember { mutableStateOf("") }
+    var isSuggestionsExpanded by remember { mutableStateOf(false) }
+
+    val filteredSuggestions = remember(tagText, allTags, currentTags) {
+        if (tagText.isBlank()) emptyList()
+        else allTags.filter { 
+            it.name.contains(tagText, ignoreCase = true) && !currentTags.contains(it.name) 
+        }
+    }
+
+    Column {
+        if (currentTags.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                currentTags.forEach { tag ->
+                    androidx.compose.material3.InputChip(
+                        selected = false,
+                        onClick = { onTagsChanged(currentTags - tag) },
+                        label = { Text(tag) },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Remove tag",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                }
+            }
+        }
+
+        Box {
+            OutlinedTextField(
+                value = tagText,
+                onValueChange = { 
+                    tagText = it
+                    isSuggestionsExpanded = it.isNotBlank()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyUp && keyEvent.key == Key.Enter && tagText.isNotBlank()) {
+                            if (filteredSuggestions.isNotEmpty()) {
+                                onTagsChanged(currentTags + filteredSuggestions.first().name)
+                            } else {
+                                onTagsChanged(currentTags + tagText.trim())
+                            }
+                            tagText = ""
+                            isSuggestionsExpanded = false
+                            true
+                        } else false
+                    },
+                placeholder = { Text("Add tag...") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (tagText.isNotBlank()) {
+                            onTagsChanged(currentTags + tagText.trim())
+                            tagText = ""
+                            isSuggestionsExpanded = false
+                        }
+                    }
+                ),
+                trailingIcon = {
+                    if (tagText.isNotBlank()) {
+                        IconButton(onClick = {
+                            onTagsChanged(currentTags + tagText.trim())
+                            tagText = ""
+                            isSuggestionsExpanded = false
+                        }) {
+                            Icon(Icons.Default.Add, contentDescription = "Add tag")
+                        }
+                    }
+                }
+            )
+
+            if (isSuggestionsExpanded && filteredSuggestions.isNotEmpty()) {
+                Popup(
+                    alignment = Alignment.TopStart,
+                    offset = IntOffset(0, 160),
+                    onDismissRequest = { isSuggestionsExpanded = false },
+                    properties = PopupProperties(focusable = false)
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .width(280.dp)
+                            .sizeIn(maxHeight = 200.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            filteredSuggestions.forEach { suggestion ->
+                                DropdownMenuItem(
+                                    text = { Text(suggestion.name) },
+                                    onClick = {
+                                        onTagsChanged(currentTags + suggestion.name)
+                                        tagText = ""
+                                        isSuggestionsExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

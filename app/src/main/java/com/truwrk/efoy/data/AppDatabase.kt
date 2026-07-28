@@ -13,14 +13,15 @@ import com.truwrk.efoy.sms.SmsTemplateEntity
 import kotlinx.coroutines.Dispatchers
 
 @Database(
-    entities = [Transaction::class, TransactionContext::class, Account::class, SmsTemplateEntity::class],
-    version = 14,
+    entities = [Transaction::class, TransactionContext::class, Account::class, SmsTemplateEntity::class, Tag::class, TransactionTagCrossRef::class],
+    version = 15,
     autoMigrations = [
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13),
-        AutoMigration(from = 13, to = 14)
+        AutoMigration(from = 13, to = 14),
+        AutoMigration(from = 14, to = 15)
     ],
     exportSchema = true
 )

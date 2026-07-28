@@ -48,13 +48,22 @@ interface TransactionDao {
         AND (:accountId IS NULL OR accountId = :accountId)
         AND (:category IS NULL OR transaction_contexts.assignedCategory = :category)
         AND (:movType IS NULL OR movementType = :movType)
+        AND (:excludeInternalTransfers = 0 OR movementType != 'InternalTransfer' OR movementType IS NULL)
+        AND (:tagNames IS NULL OR EXISTS (
+            SELECT 1 FROM transaction_tag_cross_ref 
+            JOIN tags ON tags.id = transaction_tag_cross_ref.tagId 
+            WHERE transaction_tag_cross_ref.transactionId = transactions.id 
+            AND tags.name IN (:tagNames)
+        ))
         ORDER BY transactions.transactionDate DESC, transactions.timestamp DESC
     """)
     fun getFilteredTransactionsPagedFull(
         direction: String?,
         accountId: Int?,
         category: String?,
-        movType: String?
+        movType: String?,
+        excludeInternalTransfers: Boolean,
+        tagNames: List<String>?
     ): PagingSource<Int, TransactionWithContext>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -108,4 +117,40 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransactionById(id: Int)
+
+    // Tag operations
+    @Query("SELECT * FROM tags ORDER BY name ASC")
+    fun getAllTags(): Flow<List<Tag>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTag(tag: Tag): Long
+
+    @Query("SELECT * FROM tags WHERE name = :name LIMIT 1")
+    suspend fun getTagByName(name: String): Tag?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTransactionTagCrossRef(crossRef: TransactionTagCrossRef)
+
+    @Query("DELETE FROM transaction_tag_cross_ref WHERE transactionId = :transactionId AND tagId = :tagId")
+    suspend fun deleteTransactionTagCrossRef(transactionId: Int, tagId: Int)
+
+    @Query("DELETE FROM transaction_tag_cross_ref WHERE transactionId = :transactionId")
+    suspend fun deleteAllTagsForTransaction(transactionId: Int)
+
+    @RoomTransaction
+    suspend fun updateTransactionTags(transactionId: Int, tagNames: List<String>) {
+        // Simple approach: delete all and re-add (can be optimized but safe)
+        deleteAllTagsForTransaction(transactionId)
+        tagNames.forEach { name ->
+            val cleanName = name.trim()
+            if (cleanName.isNotEmpty()) {
+                var tag = getTagByName(cleanName)
+                if (tag == null) {
+                    val id = insertTag(Tag(name = cleanName))
+                    tag = Tag(id = id.toInt(), name = cleanName)
+                }
+                insertTransactionTagCrossRef(TransactionTagCrossRef(transactionId, tag.id))
+            }
+        }
+    }
 }

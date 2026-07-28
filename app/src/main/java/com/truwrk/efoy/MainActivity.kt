@@ -95,6 +95,7 @@ fun MainScreen() {
     var directionFilter by remember { mutableStateOf("All") }
     var accountFilter by remember { mutableStateOf("ALL") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedTags by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -105,9 +106,11 @@ fun MainScreen() {
 
     val allTransactions by database.transactionDao().getAllTransactionsWithContext()
         .collectAsState(initial = emptyList())
+    
+    val allTags by database.transactionDao().getAllTags().collectAsState(initial = emptyList())
 
-    val searchFilteredTransactions = remember(allTransactions, searchQuery, dateFrom, dateTo, selectedCategory) {
-        if (searchQuery.isBlank() && dateFrom == null && dateTo == null) emptyList()
+    val searchFilteredTransactions = remember(allTransactions, searchQuery, dateFrom, dateTo, selectedCategory, selectedTags) {
+        if (searchQuery.isBlank() && dateFrom == null && dateTo == null && selectedTags.isEmpty()) emptyList()
         else allTransactions.filter { tx ->
             val matchesSearch = searchQuery.isBlank() || run {
                 val q = searchQuery.trim().lowercase()
@@ -115,6 +118,7 @@ fun MainScreen() {
                 tx.context?.textNote?.lowercase()?.contains(q) == true ||
                 tx.transaction.receiverName?.lowercase()?.contains(q) == true ||
                 tx.transaction.payerName?.lowercase()?.contains(q) == true ||
+                tx.tags.any { it.name.lowercase().contains(q) } ||
                 tx.transaction.amount.toString().contains(q)
             }
             val matchesDate = run {
@@ -127,12 +131,13 @@ fun MainScreen() {
                 else txDate <= to!!
             }
             val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
-            matchesSearch && matchesDate && matchesCategory
+            val matchesTags = selectedTags.isEmpty() || tx.tags.any { it.name in selectedTags }
+            matchesSearch && matchesDate && matchesCategory && matchesTags
         }
     }
 
     // Observe transactions with Paging 3
-    val pager = remember(database, directionFilter, accountFilter, selectedCategory) {
+    val pager = remember(database, directionFilter, accountFilter, selectedCategory, selectedTags) {
         Pager(
             config = PagingConfig(
                 pageSize = 20,
@@ -146,6 +151,7 @@ fun MainScreen() {
                     else -> null
                 }
                 val movement = if (directionFilter == "Transfer") "InternalTransfer" else null
+                val excludeInternal = directionFilter == "In" || directionFilter == "Out"
                 
                 val accId = if (accountFilter == "ALL") {
                     null
@@ -154,11 +160,14 @@ fun MainScreen() {
                         database.accountDao().getAccountByName(accountFilter)
                     }?.id
                 }
+                val tagList = if (selectedTags.isEmpty()) null else selectedTags.toList()
                 database.transactionDao().getFilteredTransactionsPagedFull(
                     direction = dir,
                     accountId = accId,
                     category = selectedCategory,
-                    movType = movement
+                    movType = movement,
+                    excludeInternalTransfers = excludeInternal,
+                    tagNames = tagList
                 )
             }
         )
@@ -236,6 +245,15 @@ fun MainScreen() {
                 if (category == "Transfer") {
                     AccountManager(context, database).linkInternalTransfer(transactionId)
                 }
+            }
+            Unit
+        }
+    }
+
+    val onUpdateTags = remember(database, scope) {
+        { transactionId: Int, tags: List<String> ->
+            scope.launch {
+                database.transactionDao().updateTransactionTags(transactionId, tags)
             }
             Unit
         }
@@ -383,9 +401,13 @@ fun MainScreen() {
                             onAccountFilterChange = { accountFilter = it },
                             selectedCategory = selectedCategory,
                             onCategoryFilterChange = { selectedCategory = it },
+                            selectedTags = selectedTags,
+                            onTagsFilterChange = { selectedTags = it },
                             onRefresh = onRefresh,
                             onLoadMore = onLoadMore,
                             onSaveContext = onSaveContext,
+                            onUpdateTags = onUpdateTags,
+                            allTags = allTags,
                             onEnrich = onEnrich,
                             onSyncTemplates = onSyncTemplates
                         )
