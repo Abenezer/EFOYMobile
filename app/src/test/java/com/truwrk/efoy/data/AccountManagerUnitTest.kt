@@ -100,7 +100,7 @@ class AccountManagerUnitTest {
             timestamp = 2000000
         )
         whenever(transactionDao.getTransactionById(101)).doReturn(txAwashOut)
-        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any())).doReturn(emptyList())
+        whenever(transactionDao.findMatchingTransferLeg(any(), any(), any(), any(), any(), any())).doReturn(emptyList())
 
         accountManager.detectInterAccountTransaction(101)
         
@@ -122,7 +122,7 @@ class AccountManagerUnitTest {
             timestamp = 2000100
         )
         whenever(transactionDao.getTransactionById(102)).doReturn(txTeleIn)
-        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any())).doReturn(listOf(txAwashOut))
+        whenever(transactionDao.findMatchingTransferLeg(any(), any(), any(), any(), any(), any())).doReturn(listOf(txAwashOut))
 
         accountManager.detectInterAccountTransaction(102)
 
@@ -159,7 +159,7 @@ class AccountManagerUnitTest {
             timestamp = 1000
         )
         whenever(transactionDao.getTransactionById(101)).doReturn(txTeleIn)
-        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any())).doReturn(emptyList())
+        whenever(transactionDao.findMatchingTransferLeg(any(), any(), any(), any(), any(), any())).doReturn(emptyList())
 
         accountManager.detectInterAccountTransaction(101)
 
@@ -203,7 +203,7 @@ class AccountManagerUnitTest {
         // Mock DAO responses
         whenever(transactionDao.getTransactionById(101)).doReturn(txOut)
         whenever(accountDao.getAllAccountsInternal()).doReturn(listOf(account2))
-        whenever(transactionDao.findTransactionsByAmountAndAccount(any(), any(), any(), any(), any()))
+        whenever(transactionDao.findMatchingTransferLeg(any(), any(), any(), any(), any(), any()))
             .doReturn(listOf(txIn))
         whenever(transactionDao.getContextForTransaction(any())).doReturn(null)
 

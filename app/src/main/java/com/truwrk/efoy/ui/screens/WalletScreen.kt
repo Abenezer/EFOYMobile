@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -58,7 +59,8 @@ fun WalletScreen(
     totalBalance: Double,
     isBalanceVisible: Boolean,
     onToggleBalanceVisibility: () -> Unit,
-    onUpdateAccount: (Account) -> Unit
+    onUpdateAccount: (Account) -> Unit,
+    onRefreshAccount: (Account) -> Unit = {}
 ) {
     var editingAccount by remember { mutableStateOf<Account?>(null) }
 
@@ -214,7 +216,8 @@ fun WalletScreen(
                     AccountCard(
                         account = account,
                         isBalanceVisible = isBalanceVisible,
-                        onEdit = { editingAccount = account }
+                        onEdit = { editingAccount = account },
+                        onRefresh = { onRefreshAccount(account) }
                     )
                 }
             }
@@ -237,7 +240,8 @@ fun WalletScreen(
 fun AccountCard(
     account: Account,
     isBalanceVisible: Boolean,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    onRefresh: () -> Unit = {}
 ) {
     val platformColor = when (account.platform.uppercase()) {
         "CBE" -> Color(0xFF8E24AA)
@@ -252,63 +256,80 @@ fun AccountCard(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Box {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = account.platform,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = platformColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit",
+                            modifier = Modifier.height(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
                 Text(
-                    text = account.platform,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = platformColor,
+                    text = account.name,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit",
-                        modifier = Modifier.height(20.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                
+                if (!account.ownerName.isNullOrBlank()) {
+                    Text(
+                        text = account.ownerName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+
+                Text(
+                    text = account.accountNumber,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = if (isBalanceVisible) "${account.balance} ETB" else "•••••• ETB",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                if (!account.description.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = account.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline
                     )
                 }
             }
 
-            Text(
-                text = account.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            
-            if (!account.ownerName.isNullOrBlank()) {
-                Text(
-                    text = account.ownerName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
-
-            Text(
-                text = account.accountNumber,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = if (isBalanceVisible) "${account.balance} ETB" else "•••••• ETB",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            
-            if (!account.description.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = account.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
+            IconButton(
+                onClick = { onRefresh() },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Reassess account linking and transfers",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.outline
                 )
             }
         }

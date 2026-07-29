@@ -1,0 +1,3 @@
+- [x] Update `TransactionDao.kt` to support date range filtering in `getFilteredTransactionsPagedFull`
+- [x] Update `MainActivity.kt` to pass `dateFrom` and `dateTo` to the `Pager`
+- [ ] Verify changes manually on device

@@ -1,6 +1,7 @@
 package com.truwrk.efoy
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
@@ -137,7 +138,7 @@ fun MainScreen() {
     }
 
     // Observe transactions with Paging 3
-    val pager = remember(database, directionFilter, accountFilter, selectedCategory, selectedTags) {
+    val pager = remember(database, directionFilter, accountFilter, selectedCategory, selectedTags, dateFrom, dateTo) {
         Pager(
             config = PagingConfig(
                 pageSize = 20,
@@ -168,7 +169,9 @@ fun MainScreen() {
                     movType = movement,
                     excludeInternalTransfers = excludeInternal,
                     tagNames = tagList,
-                    hasTagFilter = !tagList.isNullOrEmpty()
+                    hasTagFilter = !tagList.isNullOrEmpty(),
+                    dateFrom = dateFrom,
+                    dateTo = dateTo
                 )
             }
         )
@@ -299,6 +302,112 @@ fun MainScreen() {
         }
     }
 
+    val onExport = remember(
+        allTransactions, searchQuery, dateFrom, dateTo,
+        directionFilter, accountFilter, selectedCategory, selectedTags,
+        database, context, scope
+    ) {
+        {
+            scope.launch(Dispatchers.IO) {
+                // 1. Get account ID if needed
+                val accId = if (accountFilter == "ALL") {
+                    null
+                } else {
+                    database.accountDao().getAccountByName(accountFilter)?.id
+                }
+
+                val dir = when (directionFilter) {
+                    "In" -> "IN"
+                    "Out" -> "OUT"
+                    else -> null
+                }
+                val movement = if (directionFilter == "Transfer") "InternalTransfer" else null
+                val excludeInternal = directionFilter == "In" || directionFilter == "Out"
+
+                // 2. Filter allTransactions
+                val filtered = allTransactions.filter { tx ->
+                    // Search Filter
+                    val matchesSearch = searchQuery.isBlank() || run {
+                        val q = searchQuery.trim().lowercase()
+                        tx.transaction.reason?.lowercase()?.contains(q) == true ||
+                        tx.context?.textNote?.lowercase()?.contains(q) == true ||
+                        tx.transaction.receiverName?.lowercase()?.contains(q) == true ||
+                        tx.transaction.payerName?.lowercase()?.contains(q) == true ||
+                        tx.tags.any { it.name.lowercase().contains(q) } ||
+                        tx.transaction.amount.toString().contains(q)
+                    }
+
+                    // Date Filter
+                    val matchesDate = run {
+                        val txDate = tx.transaction.transactionDate ?: tx.transaction.timestamp
+                        val from = dateFrom
+                        val to = dateTo
+                        if (from == null && to == null) true
+                        else if (from != null && to != null) txDate in from..to
+                        else if (from != null) txDate >= from
+                        else txDate <= to!!
+                    }
+
+                    // Category Filter
+                    val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
+
+                    // Tag Filter
+                    val matchesTags = selectedTags.isEmpty() || tx.tags.any { it.name in selectedTags }
+
+                    // Direction & Movement Filter
+                    val matchesDirection = dir == null || tx.transaction.direction == dir
+                    val matchesMovement = movement == null || tx.transaction.movementType == movement
+                    val matchesExcludeInternal = !excludeInternal || tx.transaction.movementType != "InternalTransfer"
+
+                    // Account Filter
+                    val matchesAccount = accId == null || tx.transaction.accountId == accId
+
+                    matchesSearch && matchesDate && matchesCategory && matchesTags &&
+                    matchesDirection && matchesMovement && matchesExcludeInternal && matchesAccount
+                }
+
+                if (filtered.isEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "No transactions to export", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+
+                // 3. Generate CSV
+                val csvData = com.truwrk.efoy.util.CsvExporter.generateCsv(filtered)
+
+                // 4. Save to Cache
+                val fileName = "Efoy_Export_${System.currentTimeMillis()}.csv"
+                val file = java.io.File(context.cacheDir, fileName)
+                try {
+                    file.writeText(csvData)
+
+                    // 5. Share
+                    val contentUri = androidx.core.content.FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        file
+                    )
+
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/csv"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+
+                    withContext(Dispatchers.Main) {
+                        context.startActivity(Intent.createChooser(shareIntent, "Export Transactions"))
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Export failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            Unit
+        }
+    }
+
     if (!hasPermissions) {
         OnboardingScreen(
             onRequestPermission = {
@@ -382,6 +491,11 @@ fun MainScreen() {
                             onToggleBalanceVisibility = { isBalanceVisible = !isBalanceVisible },
                             onUpdateAccount = { updated ->
                                 scope.launch { database.accountDao().updateAccount(updated) }
+                            },
+                            onRefreshAccount = { account ->
+                                scope.launch {
+                                    AccountManager(context, database).reassessPlatformTransactions(account.platform)
+                                }
                             }
                         )
                     } else {
@@ -410,7 +524,8 @@ fun MainScreen() {
                             onUpdateTags = onUpdateTags,
                             allTags = allTags,
                             onEnrich = onEnrich,
-                            onSyncTemplates = onSyncTemplates
+                            onSyncTemplates = onSyncTemplates,
+                            onExport = onExport
                         )
                     }
                 }

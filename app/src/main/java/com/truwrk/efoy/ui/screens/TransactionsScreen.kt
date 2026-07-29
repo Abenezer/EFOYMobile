@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.imePadding
@@ -62,6 +63,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -142,7 +144,8 @@ fun TransactionsScreen(
     onUpdateTags: (Int, List<String>) -> Unit,
     allTags: List<Tag>,
     onEnrich: (Int) -> Unit,
-    onSyncTemplates: () -> Unit
+    onSyncTemplates: () -> Unit,
+    onExport: () -> Unit
 ) {
     var accountExpanded by remember { mutableStateOf(false) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
@@ -185,6 +188,7 @@ fun TransactionsScreen(
         TransactionsHeader(
             count = if (searchQuery.isNotBlank()) searchResults.size else transactions.itemCount,
             onSyncTemplates = onSyncTemplates,
+            onExport = onExport,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
@@ -705,8 +709,11 @@ private fun EmptySearchResult() {
 private fun TransactionsHeader(
     count: Int,
     onSyncTemplates: () -> Unit,
+    onExport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var expanded by remember { mutableStateOf(false) }
+
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -725,11 +732,33 @@ private fun TransactionsHeader(
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = "Transactions",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Box {
+                Text(
+                    text = "Transactions",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { expanded = true }
+                )
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Export to CSV") },
+                        onClick = {
+                            expanded = false
+                            onExport()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
+                }
+            }
         }
         if (count > 0) {
             Surface(

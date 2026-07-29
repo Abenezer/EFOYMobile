@@ -17,66 +17,92 @@ class AccountManager(
     }
 
     suspend fun matchAndLinkTransaction(transactionId: Int, ownerName: String? = null) = mutex.withLock {
-        val transaction = transactionDao.getTransactionById(transactionId) ?: return@withLock
+        matchAndLinkTransactionInternal(transactionId, ownerName)
+    }
+
+    private suspend fun matchAndLinkTransactionInternal(transactionId: Int, ownerName: String? = null) {
+        val transaction = transactionDao.getTransactionById(transactionId) ?: return
         
-        val accountIdentifier = if (transaction.direction == "IN") {
+        val rawIdentifier = if (transaction.direction == "IN") {
             transaction.destinationAccount
         } else {
             transaction.sourceAccount
         }
+        val cleanedIdentifier = rawIdentifier?.let { cleanIdentifier(it) }
 
-        Log.d("AccountManager", "Matching transaction $transactionId [${transaction.platform}] Identifier: $accountIdentifier, Name: $ownerName")
+        Log.d("AccountManager", "Matching transaction $transactionId [${transaction.platform}] rawId: $rawIdentifier cleanId: $cleanedIdentifier Name: $ownerName")
 
         val accounts = accountDao.getAccountsByPlatform(transaction.platform)
         var matchedAccount: Account? = null
 
         // --- STAGE 1: Explicit Identifier Matching (Bidirectional Regex) ---
-        if (accountIdentifier != null) {
+        // Try raw identifier first, then cleaned
+        val identifiersToTry = listOfNotNull(rawIdentifier, cleanedIdentifier).distinct()
+        for (identifier in identifiersToTry) {
             // 1a: Direct Match
-            matchedAccount = accounts.find { it.accountNumber == accountIdentifier }
-            
-            if (matchedAccount == null) {
-                // 1b: Regex Match (Identifier as Pattern vs Existing Accounts)
-                val pattern = accountIdentifier.replace("*", ".*").replace("x", ".*").replace("..*", ".*")
-                val regex = Regex(pattern, RegexOption.IGNORE_CASE)
-                matchedAccount = accounts.find { regex.matches(it.accountNumber) }
+            matchedAccount = accounts.find { it.accountNumber == identifier }
+            if (matchedAccount != null) break
+
+            // 1a-sub: Cleaned match (compare cleaned versions of both sides)
+            matchedAccount = accounts.find { cleanIdentifier(it.accountNumber) == identifier }
+            if (matchedAccount != null) break
+
+            // 1b: Regex Match (Identifier as Pattern vs Existing Accounts)
+            val pattern = identifier.replace("*", ".*").replace("x", ".*").replace("..*", ".*")
+            val regex = try { Regex(pattern, RegexOption.IGNORE_CASE) } catch (e: Exception) { null }
+            matchedAccount = accounts.find { regex?.matches(it.accountNumber) == true }
+            if (matchedAccount != null) break
+
+            // 1b-sub: Cleaned regex on both sides
+            matchedAccount = accounts.find { regex?.matches(cleanIdentifier(it.accountNumber)) == true }
+            if (matchedAccount != null) break
+
+            // 1c: Reverse Regex Match (Existing Account as Pattern vs New Identifier)
+            matchedAccount = accounts.find { existing ->
+                val existingPattern = cleanIdentifier(existing.accountNumber)
+                    .replace("*", ".*").replace("x", ".*").replace("..*", ".*")
+                val existingRegex = try { Regex(existingPattern, RegexOption.IGNORE_CASE) } catch (e: Exception) { null }
+                existingRegex?.matches(identifier) == true
             }
-            
-            if (matchedAccount == null) {
-                // 1c: Reverse Regex Match (Existing Account as Pattern vs New Identifier)
-                matchedAccount = accounts.find { existing ->
-                    val existingPattern = existing.accountNumber.replace("*", ".*").replace("x", ".*").replace("..*", ".*")
-                    val existingRegex = Regex(existingPattern, RegexOption.IGNORE_CASE)
-                    existingRegex.matches(accountIdentifier)
-                }
-            }
+            if (matchedAccount != null) break
         }
 
-        // --- STAGE 2: Name-Based Matching (Especially for Telebirr OUT) ---
+        // --- STAGE 2: Name-Based Matching ---
         if (matchedAccount == null) {
             val transactionName = ownerName ?: if (transaction.direction == "IN") transaction.receiverName else transaction.payerName
             if (transactionName != null) {
                 matchedAccount = accounts.find { 
                     it.ownerName?.equals(transactionName, ignoreCase = true) == true ||
-                    it.name.equals(transactionName, ignoreCase = true)
+                    it.name.equals(transactionName, ignoreCase = true) ||
+                    it.ownerName?.contains(transactionName, ignoreCase = true) == true ||
+                    it.name.contains(transactionName, ignoreCase = true) ||
+                    (it.ownerName != null && transactionName.contains(it.ownerName, ignoreCase = true))
                 }
             }
         }
 
-        // --- STAGE 3: Implicit Platform Matching (If only one account exists for this platform) ---
+        // --- STAGE 3: Implicit Platform Matching ---
         if (matchedAccount == null && accounts.size == 1) {
             matchedAccount = accounts[0]
             Log.d("AccountManager", "Implicitly linking to the only existing account for ${transaction.platform}: ${matchedAccount.accountNumber}")
         }
 
+        // --- STAGE 3.5: Prefer the only real account when there are multiple ---
+        if (matchedAccount == null && accounts.size > 1) {
+            val realAccounts = accounts.filter { !it.accountNumber.startsWith("HIDDEN-") }
+            if (realAccounts.size == 1) {
+                matchedAccount = realAccounts[0]
+                Log.d("AccountManager", "Linking to the only non-HIDDEN account for ${transaction.platform}: ${matchedAccount.accountNumber}")
+            }
+        }
+
         // --- STAGE 4: Creation or Upgrading ---
         if (matchedAccount == null) {
-            // Create new account
             val derivedOwnerName = ownerName ?: if (transaction.direction == "IN") transaction.receiverName else transaction.payerName
             val newAccount = Account(
                 platform = transaction.platform,
-                name = accountIdentifier ?: derivedOwnerName ?: "Unknown Account",
-                accountNumber = accountIdentifier ?: "HIDDEN-${System.currentTimeMillis()}",
+                name = cleanedIdentifier ?: derivedOwnerName ?: "Unknown Account",
+                accountNumber = cleanedIdentifier ?: rawIdentifier ?: "HIDDEN-${System.currentTimeMillis()}",
                 ownerName = derivedOwnerName,
                 balance = transaction.balanceAfter ?: 0.0,
                 lastTransactionId = transaction.id,
@@ -84,23 +110,22 @@ class AccountManager(
             )
             val id = accountDao.insertAccount(newAccount)
             matchedAccount = newAccount.copy(id = id.toInt())
-            Log.d("AccountManager", "Created new account for $accountIdentifier with id $id")
+            Log.d("AccountManager", "Created new account for $rawIdentifier with id $id")
         } else {
-            // Check for upgrades (Mask -> Full Number or Null -> Name)
-            // Enrichment data (ownerName != null) should trigger updates for more accurate bank data
-            val isIdentifierBetter = accountIdentifier != null && 
-                                   !accountIdentifier.contains("*") && !accountIdentifier.contains("x") &&
-                                   (matchedAccount.accountNumber != accountIdentifier && 
+            val bestIdentifier = cleanedIdentifier ?: rawIdentifier
+            val isIdentifierBetter = bestIdentifier != null && 
+                                   !bestIdentifier.contains("*") && !bestIdentifier.contains("x") &&
+                                   (matchedAccount.accountNumber != bestIdentifier && 
                                     (matchedAccount.accountNumber.contains("*") || matchedAccount.accountNumber.contains("x") || 
                                      matchedAccount.accountNumber.startsWith("HIDDEN-") || ownerName != null))
             
             val isNameBetter = (ownerName != null && matchedAccount.ownerName != ownerName) ||
-                             (matchedAccount.name.startsWith("HIDDEN-") && accountIdentifier != null)
+                             (matchedAccount.name.startsWith("HIDDEN-") && bestIdentifier != null)
 
             if (isIdentifierBetter || isNameBetter) {
                 val upgradedAccount = matchedAccount.copy(
-                    accountNumber = if (isIdentifierBetter) accountIdentifier else matchedAccount.accountNumber,
-                    name = if (isIdentifierBetter && (matchedAccount.name.startsWith("HIDDEN-") || matchedAccount.name == matchedAccount.accountNumber)) accountIdentifier else matchedAccount.name,
+                    accountNumber = if (isIdentifierBetter) bestIdentifier else matchedAccount.accountNumber,
+                    name = if (isIdentifierBetter && (matchedAccount.name.startsWith("HIDDEN-") || matchedAccount.name == matchedAccount.accountNumber)) bestIdentifier else matchedAccount.name,
                     ownerName = ownerName ?: matchedAccount.ownerName
                 )
                 accountDao.updateAccount(upgradedAccount)
@@ -126,7 +151,6 @@ class AccountManager(
     suspend fun linkInternalTransfer(transactionId: Int) = mutex.withLock {
         val transaction = transactionDao.getTransactionById(transactionId) ?: return@withLock
         
-        // 1. Mark current as Transfer
         transactionDao.updateTransaction(transaction.copy(
             movementType = "InternalTransfer"
         ))
@@ -136,11 +160,14 @@ class AccountManager(
             ?: TransactionContext(transactionId = transactionId, assignedCategory = "Transfer", isAutoLabeled = false)
         transactionDao.insertTransactionContext(newContext)
 
-        // 2. Proactively search for the leg
-        detectInterAccountTransaction(transaction.id, forceSearch = true)
+        detectInterAccountTransactionInternal(transaction.id, forceSearch = true)
     }
 
     internal suspend fun detectInterAccountTransaction(transactionId: Int, forceSearch: Boolean = false) {
+        detectInterAccountTransactionInternal(transactionId, forceSearch)
+    }
+
+    private suspend fun detectInterAccountTransactionInternal(transactionId: Int, forceSearch: Boolean = false) {
         val transaction = transactionDao.getTransactionById(transactionId) ?: return
         
         val counterpartyIdentifier = if (transaction.direction == "IN") {
@@ -155,10 +182,8 @@ class AccountManager(
             transaction.receiverName
         }
 
-        Log.d("AccountManager", "Detecting inter-account transfer for $transactionId. ID: $counterpartyIdentifier, Name: $counterpartyName")
+        Log.d("AccountManager", "Detecting inter-account transfer for $transactionId. ID: $counterpartyIdentifier, Name: $counterpartyName forceSearch=$forceSearch")
 
-        // 1. Find if the counterparty is one of our own accounts
-        // Exclude the current account to prevent self-linking
         val allAccounts = accountDao.getAllAccountsInternal().filter { it.id != transaction.accountId }
         
         var matchedAccount: Account? = null
@@ -166,26 +191,28 @@ class AccountManager(
         if (counterpartyIdentifier != null) {
             matchedAccount = findAccountByIdentifier(allAccounts, counterpartyIdentifier, transaction.platform)
 
-            // 2. Fallback: Try name-based matching using the identifier (bank names often appear here)
             if (matchedAccount == null) {
                 val normalizedIdentifier = normalizeCounterpartyName(counterpartyIdentifier)
                 matchedAccount = findAccountByName(allAccounts, normalizedIdentifier)
             }
         }
 
-        // 3. Robust Fallback: Try matching the actual payer/receiver name against account owners
         if (matchedAccount == null && counterpartyName != null) {
             matchedAccount = findAccountByName(allAccounts, counterpartyName)
         }
 
-        // 4. Try to find the matching "leg" in the counterparty account or across all accounts
+        if (matchedAccount == null && transaction.transactionType?.contains("Transfer", ignoreCase = true) == true && !forceSearch) {
+            Log.d("AccountManager", "Skipping auto-detect for $transactionId: transfer template but no counterparty matched; only forceSearch can activate")
+            return
+        }
+
         val oppositeDirection = if (transaction.direction == "IN") "OUT" else "IN"
-        val timeWindow = 60 * 60 * 1000 // 1 hour
+        val baseWindow = 60 * 60 * 1000L // 1 hour
+        val wideWindow = 3 * 60 * 60 * 1000L // 3 hours
         val txTime = transaction.transactionDate ?: transaction.timestamp
         
         var matchingLeg: Transaction? = null
 
-        // Try by Transaction Number first (most reliable)
         if (transaction.transactionNumber != null) {
             matchingLeg = transactionDao.getTransactionByNumberExcluding(transaction.transactionNumber, transaction.id)
             if (matchingLeg != null && matchedAccount == null) {
@@ -193,41 +220,69 @@ class AccountManager(
             }
         }
 
-        // Search by amount and date window
         if (matchingLeg == null) {
-            val possibleLegs = transactionDao.findMatchingTransferLeg(
+            val possibleLegsClose = transactionDao.findMatchingTransferLeg(
                 amount = transaction.amount,
                 excludeAccountId = transaction.accountId ?: -1,
                 direction = oppositeDirection,
-                startTime = txTime - timeWindow,
-                endTime = txTime + timeWindow,
+                startTime = txTime - baseWindow,
+                endTime = txTime + baseWindow,
                 targetTime = txTime
             )
             
-            // Prefer the matched account if we have one
             if (matchedAccount != null) {
-                matchingLeg = possibleLegs.find { it.accountId == matchedAccount?.id }
+                matchingLeg = possibleLegsClose.find { it.accountId == matchedAccount?.id }
+            }
+
+            if (matchingLeg == null && forceSearch) {
+                matchingLeg = possibleLegsClose.firstOrNull { it.accountId != null && it.accountId != transaction.accountId }
             }
             
-            // If still no leg and we are forcing search, take the best match from any account
+            if (matchingLeg == null && forceSearch) {
+                matchingLeg = possibleLegsClose.firstOrNull()
+            }
+
             if (matchingLeg == null && (forceSearch || matchedAccount != null)) {
-                matchingLeg = possibleLegs.firstOrNull()
-                if (matchingLeg != null && matchedAccount == null) {
-                    matchedAccount = allAccounts.find { it.id == matchingLeg?.accountId }
+                val possibleLegsWide = transactionDao.findMatchingTransferLeg(
+                    amount = transaction.amount,
+                    excludeAccountId = transaction.accountId ?: -1,
+                    direction = oppositeDirection,
+                    startTime = txTime - wideWindow,
+                    endTime = txTime + wideWindow,
+                    targetTime = txTime
+                )
+                
+                if (matchedAccount != null) {
+                    matchingLeg = possibleLegsWide.find { it.accountId == matchedAccount?.id }
                 }
+                if (matchingLeg == null && forceSearch) {
+                    matchingLeg = possibleLegsWide.firstOrNull { it.accountId != null && it.accountId != transaction.accountId }
+                }
+                if (matchingLeg == null && forceSearch) {
+                    matchingLeg = possibleLegsWide.firstOrNull()
+                }
+            }
+
+            if (matchingLeg != null && matchedAccount == null) {
+                matchedAccount = allAccounts.find { it.id == matchingLeg?.accountId }
+            }
+        }
+
+        if (matchingLeg != null && transaction.accountId == null && matchingLeg.accountId != null) {
+            val findAccountForCurrent = accountDao.getAccountById(matchingLeg.accountId!!)
+            if (findAccountForCurrent != null && allAccounts.contains(findAccountForCurrent)) {
+                matchedAccount = findAccountForCurrent
             }
         }
 
         if (matchedAccount != null) {
             Log.d("AccountManager", "Inter-account transfer detected! Linked to account ${matchedAccount.id}")
             
-            // 2. Link the current transaction
             transactionDao.updateTransaction(transaction.copy(
                 counterpartyAccountId = matchedAccount.id,
                 movementType = "InternalTransfer"
             ))
             
-            // 3. Set category to "Transfer"
             val existingContext = transactionDao.getContextForTransaction(transactionId)
             if (existingContext?.assignedCategory != "Transfer") {
                 val newContext = existingContext?.copy(assignedCategory = "Transfer", isAutoLabeled = true)
@@ -238,19 +293,43 @@ class AccountManager(
             if (matchingLeg != null) {
                 Log.d("AccountManager", "Found matching leg for inter-account transfer: ${matchingLeg.id}")
                 
-                // Link the other leg back to our current account
                 transactionDao.updateTransaction(matchingLeg.copy(
                     counterpartyAccountId = transaction.accountId,
                     movementType = "InternalTransfer"
                 ))
                 
-                // Categorize the other leg too
                 val legContext = transactionDao.getContextForTransaction(matchingLeg.id)
                 val newLegContext = legContext?.copy(assignedCategory = "Transfer", isAutoLabeled = true)
                     ?: TransactionContext(transactionId = matchingLeg.id, assignedCategory = "Transfer", isAutoLabeled = true)
                 transactionDao.insertTransactionContext(newLegContext)
             }
+        } else if (matchingLeg != null && forceSearch) {
+            Log.d("AccountManager", "Found matching leg ${matchingLeg.id} but counterparty account could not be resolved for $transactionId")
         }
+    }
+
+    suspend fun reassessPlatformTransactions(platform: String) = mutex.withLock {
+        val threeMonthsMs = 90L * 24 * 60 * 60 * 1000
+        val now = System.currentTimeMillis()
+        val cutoffTime = now - threeMonthsMs
+
+        Log.d("AccountManager", "Reassessing platform $platform from ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(cutoffTime))} to now")
+
+        val unlinkedTxs = transactionDao.getUnlinkedTransactionsByPlatformAndDateRange(platform, cutoffTime, now)
+        Log.d("AccountManager", "Found ${unlinkedTxs.size} unlinked transactions for $platform")
+
+        for (tx in unlinkedTxs) {
+            matchAndLinkTransactionInternal(tx.id)
+        }
+
+        val allPlatformTxs = transactionDao.getTransactionsByPlatformAndDateRange(platform, cutoffTime, now)
+        Log.d("AccountManager", "Re-detecting transfers among ${allPlatformTxs.size} transactions for $platform")
+
+        for (tx in allPlatformTxs) {
+            detectInterAccountTransactionInternal(tx.id, forceSearch = true)
+        }
+
+        Log.d("AccountManager", "Reassessment complete for $platform")
     }
 
     internal fun findAccountByIdentifier(accounts: List<Account>, identifier: String, platform: String): Account? {
@@ -302,6 +381,16 @@ class AccountManager(
             .replace("awash bank", "awash")
             .replace("telebirr account", "telebirr")
             .replace("telebirr", "telebirr")
+            .trim()
+    }
+
+    internal fun cleanIdentifier(identifier: String): String {
+        return identifier
+            .replace(Regex("""\s*[-–]\s*.*$"""), "")    // strip " - Name" suffix
+            .replace(Regex("""\s*\(.*?\)\s*$"""), "")   // strip trailing "(Name)"
+            .replace("/BANK", "")
+            .replace("/ACC", "")
+            .replace("\\b", "")
             .trim()
     }
 

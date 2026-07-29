@@ -49,6 +49,8 @@ interface TransactionDao {
         AND (:category IS NULL OR transaction_contexts.assignedCategory = :category)
         AND (:movType IS NULL OR movementType = :movType)
         AND (:excludeInternalTransfers = 0 OR movementType != 'InternalTransfer' OR movementType IS NULL)
+        AND (:dateFrom IS NULL OR COALESCE(transactionDate, timestamp) >= :dateFrom)
+        AND (:dateTo IS NULL OR COALESCE(transactionDate, timestamp) <= :dateTo)
         AND (:hasTagFilter = 0 OR transactions.id IN (
             SELECT transactionId FROM transaction_tag_cross_ref 
             JOIN tags ON tags.id = transaction_tag_cross_ref.tagId 
@@ -63,7 +65,9 @@ interface TransactionDao {
         movType: String?,
         excludeInternalTransfers: Boolean,
         tagNames: List<String>?,
-        hasTagFilter: Boolean
+        hasTagFilter: Boolean,
+        dateFrom: Long?,
+        dateTo: Long?
     ): PagingSource<Int, TransactionWithContext>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -114,6 +118,12 @@ interface TransactionDao {
         endTime: Long,
         targetTime: Long
     ): List<Transaction>
+
+    @Query("SELECT * FROM transactions WHERE platform = :platform AND accountId IS NULL AND (transactionDate BETWEEN :startTime AND :endTime OR timestamp BETWEEN :startTime AND :endTime)")
+    suspend fun getUnlinkedTransactionsByPlatformAndDateRange(platform: String, startTime: Long, endTime: Long): List<Transaction>
+
+    @Query("SELECT * FROM transactions WHERE platform = :platform AND (transactionDate BETWEEN :startTime AND :endTime OR timestamp BETWEEN :startTime AND :endTime)")
+    suspend fun getTransactionsByPlatformAndDateRange(platform: String, startTime: Long, endTime: Long): List<Transaction>
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransactionById(id: Int)
