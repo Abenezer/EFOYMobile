@@ -167,7 +167,8 @@ fun MainScreen() {
                     category = selectedCategory,
                     movType = movement,
                     excludeInternalTransfers = excludeInternal,
-                    tagNames = tagList
+                    tagNames = tagList,
+                    hasTagFilter = !tagList.isNullOrEmpty()
                 )
             }
         )

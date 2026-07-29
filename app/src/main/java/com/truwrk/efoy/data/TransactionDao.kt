@@ -49,11 +49,10 @@ interface TransactionDao {
         AND (:category IS NULL OR transaction_contexts.assignedCategory = :category)
         AND (:movType IS NULL OR movementType = :movType)
         AND (:excludeInternalTransfers = 0 OR movementType != 'InternalTransfer' OR movementType IS NULL)
-        AND (:tagNames IS NULL OR EXISTS (
-            SELECT 1 FROM transaction_tag_cross_ref 
+        AND (:hasTagFilter = 0 OR transactions.id IN (
+            SELECT transactionId FROM transaction_tag_cross_ref 
             JOIN tags ON tags.id = transaction_tag_cross_ref.tagId 
-            WHERE transaction_tag_cross_ref.transactionId = transactions.id 
-            AND tags.name IN (:tagNames)
+            WHERE tags.name IN (:tagNames)
         ))
         ORDER BY transactions.transactionDate DESC, transactions.timestamp DESC
     """)
@@ -63,7 +62,8 @@ interface TransactionDao {
         category: String?,
         movType: String?,
         excludeInternalTransfers: Boolean,
-        tagNames: List<String>?
+        tagNames: List<String>?,
+        hasTagFilter: Boolean
     ): PagingSource<Int, TransactionWithContext>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
