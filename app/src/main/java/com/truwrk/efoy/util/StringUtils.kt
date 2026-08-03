@@ -8,4 +8,8 @@ object StringUtils {
         return lowercase(Locale.getDefault())
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
     }
+
+    fun formatAmount(amount: Double): String {
+        return "%,.2f".format(Locale.US, amount)
+    }
 }

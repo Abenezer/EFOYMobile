@@ -59,6 +59,7 @@ import com.truwrk.efoy.enrichment.EnrichmentWorker
 import com.truwrk.efoy.sms.SmsRepository
 import com.truwrk.efoy.sms.SmsTemplateRepository
 import com.truwrk.efoy.ui.screens.OnboardingScreen
+import com.truwrk.efoy.ui.screens.TransactionSummary
 import com.truwrk.efoy.ui.screens.TransactionsScreen
 import com.truwrk.efoy.ui.screens.WalletScreen
 import com.truwrk.efoy.ui.theme.BottomBarDark
@@ -105,6 +106,8 @@ fun MainScreen() {
     var dateFrom by remember { mutableStateOf<Long?>(null) }
     var dateTo by remember { mutableStateOf<Long?>(null) }
 
+    var selectedTransactionIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
     val allTransactions by database.transactionDao().getAllTransactionsWithContext()
         .collectAsState(initial = emptyList())
     
@@ -134,6 +137,74 @@ fun MainScreen() {
             val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
             val matchesTags = selectedTags.isEmpty() || tx.tags.any { it.name in selectedTags }
             matchesSearch && matchesDate && matchesCategory && matchesTags
+        }
+    }
+
+    val transactionSummary = remember(allTransactions, selectedTransactionIds, directionFilter, accountFilter, selectedCategory, selectedTags, searchQuery, dateFrom, dateTo, accounts) {
+        val isSelectionActive = selectedTransactionIds.isNotEmpty()
+        
+        val activeAccountId = if (accountFilter == "ALL") null else accounts.find { it.name == accountFilter }?.id
+
+        val sourceList = if (isSelectionActive) {
+            allTransactions.filter { it.transaction.id in selectedTransactionIds }
+        } else {
+            val isFilterActive = searchQuery.isNotBlank() || 
+                                dateFrom != null || 
+                                dateTo != null || 
+                                selectedCategory != null || 
+                                selectedTags.isNotEmpty() ||
+                                directionFilter != "All" ||
+                                accountFilter != "ALL"
+            
+            if (isFilterActive) {
+                allTransactions.filter { tx ->
+                    val matchesSearch = searchQuery.isBlank() || run {
+                        val q = searchQuery.trim().lowercase()
+                        tx.transaction.reason?.lowercase()?.contains(q) == true ||
+                        tx.context?.textNote?.lowercase()?.contains(q) == true ||
+                        tx.transaction.receiverName?.lowercase()?.contains(q) == true ||
+                        tx.transaction.payerName?.lowercase()?.contains(q) == true ||
+                        tx.tags.any { it.name.lowercase().contains(q) } ||
+                        tx.transaction.amount.toString().contains(q)
+                    }
+                    val matchesDate = run {
+                        val txDate = tx.transaction.transactionDate ?: tx.transaction.timestamp
+                        if (dateFrom == null && dateTo == null) true
+                        else if (dateFrom != null && dateTo != null) txDate in dateFrom!!..dateTo!!
+                        else if (dateFrom != null) txDate >= dateFrom!!
+                        else txDate <= dateTo!!
+                    }
+                    val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
+                    val matchesTags = selectedTags.isEmpty() || tx.tags.any { it.name in selectedTags }
+                    
+                    val matchesDirection = when(directionFilter) {
+                        "In" -> tx.transaction.direction == "IN" && tx.transaction.movementType != "InternalTransfer"
+                        "Out" -> tx.transaction.direction == "OUT" && tx.transaction.movementType != "InternalTransfer"
+                        "Transfer" -> tx.transaction.movementType == "InternalTransfer"
+                        else -> true
+                    }
+                    
+                    val matchesAccount = activeAccountId == null || tx.transaction.accountId == activeAccountId
+                    
+                    matchesSearch && matchesDate && matchesCategory && matchesTags && matchesDirection && matchesAccount
+                }
+            } else {
+                emptyList()
+            }
+        }
+
+        if (sourceList.isEmpty()) {
+            TransactionSummary()
+        } else {
+            val totalIn = sourceList.filter { it.transaction.direction == "IN" }.sumOf { it.transaction.amount }
+            val totalOut = sourceList.filter { it.transaction.direction == "OUT" }.sumOf { it.transaction.amount }
+            TransactionSummary(
+                totalIn = totalIn,
+                totalOut = totalOut,
+                balance = totalIn - totalOut,
+                count = sourceList.size,
+                selectedCount = selectedTransactionIds.size
+            )
         }
     }
 
@@ -525,7 +596,17 @@ fun MainScreen() {
                             allTags = allTags,
                             onEnrich = onEnrich,
                             onSyncTemplates = onSyncTemplates,
-                            onExport = onExport
+                            onExport = onExport,
+                            selectedTransactionIds = selectedTransactionIds,
+                            onToggleSelection = { id ->
+                                selectedTransactionIds = if (selectedTransactionIds.contains(id)) {
+                                    selectedTransactionIds - id
+                                } else {
+                                    selectedTransactionIds + id
+                                }
+                            },
+                            onClearSelection = { selectedTransactionIds = emptySet() },
+                            summary = transactionSummary
                         )
                     }
                 }

@@ -1,0 +1,6 @@
+- [x] Update `TransactionsHeader` in `TransactionsScreen.kt` to handle selection UI
+- [x] Pass selection state to `TransactionsHeader` in `TransactionsScreen`
+- [x] Remove selection UI from `ContextualHeaderBar.kt`
+- [x] Update `ContextualHeaderBar` usage in `TransactionsScreen.kt`
+- [x] Move selection checkbox to **bottom right** in `TransactionCard`
+- [x] Verify functionality

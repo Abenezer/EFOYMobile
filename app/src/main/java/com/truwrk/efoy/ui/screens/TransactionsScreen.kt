@@ -3,7 +3,9 @@ package com.truwrk.efoy.ui.screens
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Category
@@ -145,7 +149,12 @@ fun TransactionsScreen(
     allTags: List<Tag>,
     onEnrich: (Int) -> Unit,
     onSyncTemplates: () -> Unit,
-    onExport: () -> Unit
+    onExport: () -> Unit,
+    // Selection state
+    selectedTransactionIds: Set<Int> = emptySet(),
+    onToggleSelection: (Int) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    summary: TransactionSummary = TransactionSummary()
 ) {
     var accountExpanded by remember { mutableStateOf(false) }
     var selectedTransactionForEdit by remember { mutableStateOf<TransactionWithContext?>(null) }
@@ -189,7 +198,14 @@ fun TransactionsScreen(
             count = if (searchQuery.isNotBlank()) searchResults.size else transactions.itemCount,
             onSyncTemplates = onSyncTemplates,
             onExport = onExport,
+            selectedCount = selectedTransactionIds.size,
+            onClearSelection = onClearSelection,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+        ContextualHeaderBar(
+            summary = summary,
+            isVisible = summary.count > 0 || selectedTransactionIds.isNotEmpty()
         )
 
         val isSearching = searchQuery.isNotBlank()
@@ -211,7 +227,15 @@ fun TransactionsScreen(
                         TransactionCard(
                             item = item,
                             onEnrich = onEnrich,
-                            onEditTransaction = { selectedTransactionForEdit = it }
+                            onEditTransaction = { 
+                                if (selectedTransactionIds.isNotEmpty()) {
+                                    onToggleSelection(item.transaction.id)
+                                } else {
+                                    selectedTransactionForEdit = it
+                                }
+                            },
+                            isSelected = selectedTransactionIds.contains(item.transaction.id),
+                            onLongClick = { onToggleSelection(item.transaction.id) }
                         )
                     }
                 }
@@ -225,8 +249,11 @@ fun TransactionsScreen(
                 TransactionList(
                     transactions = transactions,
                     onRefresh = onRefresh,
-                    onEnrich = onEnrich
-                ) { selectedTransactionForEdit = it }
+                    onEnrich = onEnrich,
+                    selectedTransactionIds = selectedTransactionIds,
+                    onToggleSelection = onToggleSelection,
+                    onEditTransaction = { selectedTransactionForEdit = it }
+                )
             }
         }
     }
@@ -710,6 +737,8 @@ private fun TransactionsHeader(
     count: Int,
     onSyncTemplates: () -> Unit,
     onExport: () -> Unit,
+    selectedCount: Int = 0,
+    onClearSelection: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -760,7 +789,32 @@ private fun TransactionsHeader(
                 }
             }
         }
-        if (count > 0) {
+        if (selectedCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.clickable { onClearSelection() }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "($selectedCount) Selected",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Clear Selection",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        } else if (count > 0) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer
@@ -782,6 +836,8 @@ fun TransactionList(
     transactions: LazyPagingItems<TransactionWithContext>,
     onRefresh: () -> Unit,
     onEnrich: (Int) -> Unit,
+    selectedTransactionIds: Set<Int>,
+    onToggleSelection: (Int) -> Unit,
     onEditTransaction: (TransactionWithContext) -> Unit
 ) {
     LazyColumn(
@@ -803,7 +859,15 @@ fun TransactionList(
                     TransactionCard(
                         item = item,
                         onEnrich = onEnrich,
-                        onEditTransaction = onEditTransaction
+                        onEditTransaction = { 
+                            if (selectedTransactionIds.isNotEmpty()) {
+                                onToggleSelection(item.transaction.id)
+                            } else {
+                                onEditTransaction(it)
+                            }
+                        },
+                        isSelected = selectedTransactionIds.contains(item.transaction.id),
+                        onLongClick = { onToggleSelection(item.transaction.id) }
                     )
                 }
             }
@@ -932,12 +996,14 @@ private fun categoryEmoji(category: String): String = when (category) {
     else -> category
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TransactionCard(
     item: TransactionWithContext,
     onEnrich: (Int) -> Unit,
-    onEditTransaction: (TransactionWithContext) -> Unit
+    onEditTransaction: (TransactionWithContext) -> Unit,
+    isSelected: Boolean = false,
+    onLongClick: () -> Unit = {}
 ) {
     val transaction = item.transaction
     val context = item.context
@@ -1000,154 +1066,180 @@ fun TransactionCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onEditTransaction(item) },
+            .combinedClickable(
+                onClick = { onEditTransaction(item) },
+                onLongClick = onLongClick
+            ),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+            else MaterialTheme.colorScheme.surface
         ),
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 0.dp else 1.dp),
+        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(120.dp)
-                    .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
-                    .background(accentColor.copy(alpha = 0.6f))
-            )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(120.dp)
+                        .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
+                        .background(accentColor.copy(alpha = 0.6f))
+                )
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "${if (isOut) "-" else "+"}${transaction.amount} ${transaction.currency}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = amountColor
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            PlatformBadge(transaction.platform)
-                            
-                            if (transaction.movementType == "InternalTransfer") {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                                    )
-                                ) {
-                                    Text(
-                                        text = "Internal Transfer",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-
-                            if (context?.assignedCategory != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
-                                    )
-                                ) {
-                                    Text(
-                                        text = "${categoryEmoji(context.assignedCategory)} ${context.assignedCategory}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
-
-                            item.tags.forEach { tag ->
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Text(
-                                        text = tag.name,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Text(
-                        text = displayDate,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = dominantText,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (hasContext) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (hasContext) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (secondaryText.isNotEmpty()) {
-                    Text(
-                        text = secondaryText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (!hasContext && item.tags.isEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { onEditTransaction(item) }
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.outline
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${if (isOut) "-" else "+"}${transaction.amount} ${transaction.currency}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = amountColor
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                PlatformBadge(transaction.platform)
+                                
+                                if (transaction.movementType == "InternalTransfer") {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "Internal Transfer",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+
+                                if (context?.assignedCategory != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "${categoryEmoji(context.assignedCategory)} ${context.assignedCategory}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+
+                                item.tags.forEach { tag ->
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    ) {
+                                        Text(
+                                            text = tag.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Text(
-                            text = "Add details",
+                            text = displayDate,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = dominantText,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (hasContext) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (hasContext) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (secondaryText.isNotEmpty()) {
+                        Text(
+                            text = secondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (!hasContext && item.tags.isEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { onEditTransaction(item) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.outline
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Add details",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .size(24.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }

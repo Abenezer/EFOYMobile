@@ -26,6 +26,18 @@ class SmsTemplateRepository(private val context: Context) {
 
     suspend fun getTemplates(): SmsConfig? = withContext(Dispatchers.IO) {
         val entity = dao.getTemplates()
+        val assetConfig = SmsTemplateLoader.load(context)
+
+        // Seed or Update from assets if assets are newer than DB or DB is empty
+        if (assetConfig != null && (entity == null || assetConfig.version > entity.version)) {
+            Log.d(TAG, "Updating database templates from assets (v${entity?.version ?: "null"} -> v${assetConfig.version})")
+            dao.insertTemplates(SmsTemplateEntity(
+                version = assetConfig.version,
+                configJson = json.encodeToString(SmsConfig.serializer(), assetConfig)
+            ))
+            return@withContext assetConfig
+        }
+
         if (entity != null) {
             try {
                 return@withContext json.decodeFromString<SmsConfig>(entity.configJson)
@@ -34,17 +46,7 @@ class SmsTemplateRepository(private val context: Context) {
             }
         }
         
-        // Seed from assets if DB is empty or corrupted
-        val assetConfig = SmsTemplateLoader.load(context)
-        if (assetConfig != null) {
-            dao.insertTemplates(SmsTemplateEntity(
-                version = assetConfig.version,
-                configJson = json.encodeToString(SmsConfig.serializer(), assetConfig)
-            ))
-            return@withContext assetConfig
-        }
-        
-        null
+        assetConfig
     }
 
     suspend fun syncTemplates(): SyncResult = withContext(Dispatchers.IO) {

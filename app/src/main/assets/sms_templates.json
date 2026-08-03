@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "platforms": [
     {
       "name": "CBE",
@@ -8,7 +8,7 @@
         { "field": "serviceFee", "regex": "(?i)Service charge of ETB\\s*([\\d,]+\\.?\\d*)" },
         { "field": "vat", "regex": "(?i)VAT\\(15%\\) of ETB\\s*([\\d,]+\\.?\\d*)" },
         { "field": "dr", "regex": "(?i)Disaster Recovery\\(5%\\) of\\s*([\\d,]+\\.?\\d*)" },
-        { "field": "balanceAfter", "regex": "(?i)balance is ETB\\s*([\\d,]+\\.?\\d*)" }
+        { "field": "balanceAfter", "regex": "(?i)(?:Current\\s+)?balance is ETB\\s*([\\d,]+\\.?\\d*)" }
       ],
       "templates": [
         {
@@ -45,10 +45,11 @@
         {
           "transactionType": "Credit",
           "direction": "IN",
-          "regex": "(?i)Account (.*?) has been credited with ETB\\s*([\\d,]+\\.?\\d*)",
+          "regex": "(?i)Account (.*?) has been credited (?:by (.*?) )?with ETB\\s*([\\d,]+\\.?\\d*)",
           "mapping": {
             "destinationAccount": 1,
-            "amount": 2
+            "sourceAccount": 2,
+            "amount": 3
           }
         }
       ]
@@ -60,7 +61,7 @@
         { "field": "transactionNumber", "regex": "(?i)transaction number is\\s*(\\w+)" },
         { "field": "serviceFee", "regex": "(?i)service fee is\\s*ETB\\s*([\\d,]+\\.?\\d*)" },
         { "field": "vat", "regex": "(?i)VAT on the service fee is ETB\\s*([\\d,]+\\.?\\d*)" },
-        { "field": "balanceAfter", "regex": "(?i)balance is ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "balanceAfter", "regex": "(?i)(?:current\\s+)?balance is ETB\\s*([\\d,]+\\.?\\d*)" },
         { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]+\\s+[\\d:]+)" }
       ],
       "templates": [
@@ -95,6 +96,16 @@
             "destinationAccount": 2
           },
           "postProcess": ["tele_paid_split"]
+        },
+        {
+          "transactionType": "Package Purchase",
+          "direction": "OUT",
+          "regex": "(?i)paid ETB\\s*([\\d,]+\\.?\\d*) for package (.*?) purchase made for (.*?) on",
+          "mapping": {
+            "amount": 1,
+            "reason": 2,
+            "destinationAccount": 3
+          }
         }
       ]
     },
@@ -107,6 +118,7 @@
         { "field": "transactionNumber", "regex": "(?i)(?:Txn ID|Ref|Transaction ID|Transaction Id)[:\\-]?\\s*(\\d+)" },
         { "field": "charge", "regex": "(?i)charge[-:]?\\s*([\\d,]+\\.?\\d*)" },
         { "field": "vat", "regex": "(?i)VAT[-:]?\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "edrrf", "regex": "(?i)EDRRF\\s*([\\d,]+\\.?\\d*)" },
         { "field": "reason", "regex": "(?i)Reason-\\s*(.*?)\\s*," }
       ],
       "templates": [
@@ -136,6 +148,16 @@
             "amount": 1,
             "destinationAccount": 2,
             "receiverName": 3
+          }
+        },
+        {
+          "transactionType": "Send",
+          "direction": "OUT",
+          "regex": "(?i)You have sent ([\\d,]+\\.?\\d*) ETB From (.*?) to (.*?)\\.",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2,
+            "destinationAccount": 3
           }
         },
         {
@@ -185,9 +207,130 @@
           }
         },
         {
+          "transactionType": "Bill Payment",
+          "direction": "OUT",
+          "regex": "(?i)(.*?) Bill payment of ([\\d,]+\\.?\\d*) ETB .*? for (.*?) - (.*?) on",
+          "mapping": {
+            "reason": 1,
+            "amount": 2,
+            "destinationAccount": 3,
+            "receiverName": 4
+          }
+        },
+        {
           "transactionType": "Debit",
           "direction": "OUT",
           "regex": "(?i)your\\s+Account\\s+(.*?)\\s+has\\s+been\\s+Debited\\s+with\\s+ETB\\s+-?([\\d,]+\\.?\\d*)\\s+on",
+          "mapping": {
+            "sourceAccount": 1,
+            "amount": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "BOA",
+      "senderRegex": "(?i).*Abyssinia.*|(?i).*BOA.*",
+      "globalExtractors": [
+        { "field": "balanceAfter", "regex": "(?i)Available Balance:\\s+ETB\\s+([\\d,]+\\.?\\d*)" },
+        { "field": "transactionNumber", "regex": "(?i)trx=([A-Z0-9]+)" }
+      ],
+      "templates": [
+        {
+          "transactionType": "Credit",
+          "direction": "IN",
+          "regex": "(?i)account (.*?) was credited with ETB\\s*([\\d,]+\\.?\\d*) by (.*?)\\.",
+          "mapping": {
+            "destinationAccount": 1,
+            "amount": 2,
+            "sourceAccount": 3
+          }
+        },
+        {
+          "transactionType": "Debit",
+          "direction": "OUT",
+          "regex": "(?i)account (.*?) was debited with ETB\\s*([\\d,]+\\.?\\d*)",
+          "mapping": {
+            "sourceAccount": 1,
+            "amount": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "BERHAN",
+      "senderRegex": "(?i).*Berhan.*",
+      "globalExtractors": [
+        { "field": "balanceAfter", "regex": "(?i)(?:Bal\\.|Balance is)\\s+ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]{8,10}|\\d{2}-\\w{3}-\\d{4})" },
+        { "field": "transactionNumber", "regex": "(?i)(?:Ref\\.|Reference is)\\s+([A-Z0-9]+)" }
+      ],
+      "templates": [
+        {
+          "transactionType": "Debit",
+          "direction": "OUT",
+          "regex": "(?i)A/C No\\. (.*?) has been debited ([\\d,]+\\.?\\d*) on",
+          "mapping": {
+            "sourceAccount": 1,
+            "amount": 2
+          }
+        },
+        {
+          "transactionType": "Credit",
+          "direction": "IN",
+          "regex": "(?i)A/C No\\. (.*?) has been credited ETB\\s*([\\d,]+\\.?\\d*) on .*? Ips_incoming Txn From \\{(.*?)\\}",
+          "mapping": {
+            "destinationAccount": 1,
+            "amount": 2,
+            "sourceAccount": 3
+          }
+        },
+        {
+          "transactionType": "School Fee",
+          "direction": "OUT",
+          "regex": "(?i)paid ([\\d,]+\\.?\\d*) (?:Birr|ETB) school fees for (.*?) \\((.*?)\\) in (.*?) using Berhan App",
+          "mapping": {
+            "amount": 1,
+            "receiverName": 2,
+            "destinationAccount": 3,
+            "reason": 4
+          }
+        }
+      ]
+    },
+    {
+      "name": "AHADU",
+      "senderRegex": "(?i).*Ahadu.*",
+      "globalExtractors": [
+        { "field": "balanceAfter", "regex": "(?i)(?:available|current) balance is\\s+(?:ETB\\s+)?([\\d,]+\\.?\\d*)" },
+        { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]+\\s+[\\d:]+|[\\d/\\-]{8,10})" },
+        { "field": "transactionNumber", "regex": "(?i)(?:transaction reference|Transaction ID:)\\s*(\\w+)" },
+        { "field": "serviceFee", "regex": "(?i)Service charge (?:and VAT\\(15%\\))? of ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "vat", "regex": "(?i)VAT\\(15%\\) of ETB\\s*([\\d,]+\\.?\\d*)" }
+      ],
+      "templates": [
+        {
+          "transactionType": "Credit",
+          "direction": "IN",
+          "regex": "(?i)Account (.*?) is credited with ETB\\s*([\\d,]+\\.?\\d*) on",
+          "mapping": {
+            "destinationAccount": 1,
+            "amount": 2
+          }
+        },
+        {
+          "transactionType": "Transfer",
+          "direction": "OUT",
+          "regex": "(?i)made a transfer of ETB\\s*([\\d,]+\\.?\\d*) to (\\d+) with",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2
+          }
+        },
+        {
+          "transactionType": "Debit",
+          "direction": "OUT",
+          "regex": "(?i)Account (.*?) has been debited with ETB\\s*([\\d,]+\\.?\\d*)",
           "mapping": {
             "sourceAccount": 1,
             "amount": 2
