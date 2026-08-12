@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Share
@@ -150,6 +151,7 @@ fun TransactionsScreen(
     onEnrich: (Int) -> Unit,
     onSyncTemplates: () -> Unit,
     onExport: () -> Unit,
+    onViewReport: () -> Unit,
     // Selection state
     selectedTransactionIds: Set<Int> = emptySet(),
     onToggleSelection: (Int) -> Unit = {},
@@ -198,6 +200,7 @@ fun TransactionsScreen(
             count = if (searchQuery.isNotBlank()) searchResults.size else transactions.itemCount,
             onSyncTemplates = onSyncTemplates,
             onExport = onExport,
+            onViewReport = onViewReport,
             selectedCount = selectedTransactionIds.size,
             onClearSelection = onClearSelection,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -737,6 +740,7 @@ private fun TransactionsHeader(
     count: Int,
     onSyncTemplates: () -> Unit,
     onExport: () -> Unit,
+    onViewReport: () -> Unit,
     selectedCount: Int = 0,
     onClearSelection: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -772,6 +776,20 @@ private fun TransactionsHeader(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("View Report") },
+                        onClick = {
+                            expanded = false
+                            onViewReport()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ReceiptLong,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Export to CSV") },
                         onClick = {

@@ -61,6 +61,7 @@ import com.truwrk.efoy.data.AccountManager
 import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.Transaction
 import com.truwrk.efoy.data.TransactionContext
+import com.truwrk.efoy.data.TransactionWithContext
 import com.truwrk.efoy.enrichment.CbeScraper
 import com.truwrk.efoy.enrichment.EnrichmentDetector
 import com.truwrk.efoy.enrichment.EnrichmentWorker
@@ -69,6 +70,7 @@ import com.truwrk.efoy.sms.SmsTemplateRepository
 import com.truwrk.efoy.ui.components.AddReceiptUrlDialog
 import com.truwrk.efoy.ui.components.ManualTransactionBottomSheet
 import com.truwrk.efoy.ui.screens.OnboardingScreen
+import com.truwrk.efoy.ui.screens.ReportScreen
 import com.truwrk.efoy.ui.screens.TransactionSummary
 import com.truwrk.efoy.ui.screens.TransactionsScreen
 import com.truwrk.efoy.ui.screens.WalletScreen
@@ -145,6 +147,9 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
     }
 
     var isRefreshing by remember { mutableStateOf(false) }
+
+    var showReport by remember { mutableStateOf(false) }
+    var reportTransactions by remember { mutableStateOf<List<TransactionWithContext>>(emptyList()) }
 
     var searchQuery by remember { mutableStateOf("") }
 
@@ -419,71 +424,150 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
         }
     }
 
-    val onExport = remember(
+    val onViewReport = remember(
         allTransactions, searchQuery, dateFrom, dateTo,
         directionFilter, accountFilter, selectedCategory, selectedTags,
+        selectedTransactionIds,
         database, context, scope
     ) {
         {
             scope.launch(Dispatchers.IO) {
-                // 1. Get account ID if needed
-                val accId = if (accountFilter == "ALL") {
-                    null
+                val transactionsToReport = if (selectedTransactionIds.isNotEmpty()) {
+                    allTransactions.filter { it.transaction.id in selectedTransactionIds }
                 } else {
-                    database.accountDao().getAccountByName(accountFilter)?.id
-                }
-
-                val dir = when (directionFilter) {
-                    "In" -> "IN"
-                    "Out" -> "OUT"
-                    else -> null
-                }
-                val movement = if (directionFilter == "Transfer") "InternalTransfer" else null
-                val excludeInternal = directionFilter == "In" || directionFilter == "Out"
-
-                // 2. Filter allTransactions
-                val filtered = allTransactions.filter { tx ->
-                    // Search Filter
-                    val matchesSearch = searchQuery.isBlank() || run {
-                        val q = searchQuery.trim().lowercase()
-                        tx.transaction.reason?.lowercase()?.contains(q) == true ||
-                        tx.context?.textNote?.lowercase()?.contains(q) == true ||
-                        tx.transaction.receiverName?.lowercase()?.contains(q) == true ||
-                        tx.transaction.payerName?.lowercase()?.contains(q) == true ||
-                        tx.tags.any { it.name.lowercase().contains(q) } ||
-                        tx.transaction.amount.toString().contains(q)
+                    val accId = if (accountFilter == "ALL") {
+                        null
+                    } else {
+                        database.accountDao().getAccountByName(accountFilter)?.id
                     }
 
-                    // Date Filter
-                    val matchesDate = run {
-                        val txDate = tx.transaction.transactionDate ?: tx.transaction.timestamp
-                        val from = dateFrom
-                        val to = dateTo
-                        if (from == null && to == null) true
-                        else if (from != null && to != null) txDate in from..to
-                        else if (from != null) txDate >= from
-                        else txDate <= to!!
+                    val dir = when (directionFilter) {
+                        "In" -> "IN"
+                        "Out" -> "OUT"
+                        else -> null
                     }
+                    val movement = if (directionFilter == "Transfer") "InternalTransfer" else null
+                    val excludeInternal = directionFilter == "In" || directionFilter == "Out"
 
-                    // Category Filter
-                    val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
+                    allTransactions.filter { tx ->
+                        val matchesSearch = searchQuery.isBlank() || run {
+                            val q = searchQuery.trim().lowercase()
+                            tx.transaction.reason?.lowercase()?.contains(q) == true ||
+                            tx.context?.textNote?.lowercase()?.contains(q) == true ||
+                            tx.transaction.receiverName?.lowercase()?.contains(q) == true ||
+                            tx.transaction.payerName?.lowercase()?.contains(q) == true ||
+                            tx.tags.any { it.name.lowercase().contains(q) } ||
+                            tx.transaction.amount.toString().contains(q)
+                        }
 
-                    // Tag Filter
-                    val matchesTags = selectedTags.isEmpty() || tx.tags.any { it.name in selectedTags }
+                        val matchesDate = run {
+                            val txDate = tx.transaction.transactionDate ?: tx.transaction.timestamp
+                            val from = dateFrom
+                            val to = dateTo
+                            if (from == null && to == null) true
+                            else if (from != null && to != null) txDate in from..to
+                            else if (from != null) txDate >= from
+                            else txDate <= to!!
+                        }
 
-                    // Direction & Movement Filter
-                    val matchesDirection = dir == null || tx.transaction.direction == dir
-                    val matchesMovement = movement == null || tx.transaction.movementType == movement
-                    val matchesExcludeInternal = !excludeInternal || tx.transaction.movementType != "InternalTransfer"
+                        val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
+                        val matchesTags = selectedTags.isEmpty() || tx.tags.any { it.name in selectedTags }
+                        val matchesDirection = dir == null || tx.transaction.direction == dir
+                        val matchesMovement = movement == null || tx.transaction.movementType == movement
+                        val matchesExcludeInternal = !excludeInternal || tx.transaction.movementType != "InternalTransfer"
+                        val matchesAccount = accId == null || tx.transaction.accountId == accId
 
-                    // Account Filter
-                    val matchesAccount = accId == null || tx.transaction.accountId == accId
-
-                    matchesSearch && matchesDate && matchesCategory && matchesTags &&
-                    matchesDirection && matchesMovement && matchesExcludeInternal && matchesAccount
+                        matchesSearch && matchesDate && matchesCategory && matchesTags &&
+                        matchesDirection && matchesMovement && matchesExcludeInternal && matchesAccount
+                    }
                 }
 
-                if (filtered.isEmpty()) {
+                if (transactionsToReport.isEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "No transactions for report", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+
+                withContext(Dispatchers.Main) {
+                    reportTransactions = transactionsToReport
+                    showReport = true
+                }
+            }
+            Unit
+        }
+    }
+
+    val onExport = remember(
+        allTransactions, searchQuery, dateFrom, dateTo,
+        directionFilter, accountFilter, selectedCategory, selectedTags,
+        selectedTransactionIds,
+        database, context, scope
+    ) {
+        {
+            scope.launch(Dispatchers.IO) {
+                val transactionsToExport = if (selectedTransactionIds.isNotEmpty()) {
+                    allTransactions.filter { it.transaction.id in selectedTransactionIds }
+                } else {
+                    // 1. Get account ID if needed
+                    val accId = if (accountFilter == "ALL") {
+                        null
+                    } else {
+                        database.accountDao().getAccountByName(accountFilter)?.id
+                    }
+
+                    val dir = when (directionFilter) {
+                        "In" -> "IN"
+                        "Out" -> "OUT"
+                        else -> null
+                    }
+                    val movement = if (directionFilter == "Transfer") "InternalTransfer" else null
+                    val excludeInternal = directionFilter == "In" || directionFilter == "Out"
+
+                    // 2. Filter allTransactions
+                    allTransactions.filter { tx ->
+                        // Search Filter
+                        val matchesSearch = searchQuery.isBlank() || run {
+                            val q = searchQuery.trim().lowercase()
+                            tx.transaction.reason?.lowercase()?.contains(q) == true ||
+                            tx.context?.textNote?.lowercase()?.contains(q) == true ||
+                            tx.transaction.receiverName?.lowercase()?.contains(q) == true ||
+                            tx.transaction.payerName?.lowercase()?.contains(q) == true ||
+                            tx.tags.any { it.name.lowercase().contains(q) } ||
+                            tx.transaction.amount.toString().contains(q)
+                        }
+
+                        // Date Filter
+                        val matchesDate = run {
+                            val txDate = tx.transaction.transactionDate ?: tx.transaction.timestamp
+                            val from = dateFrom
+                            val to = dateTo
+                            if (from == null && to == null) true
+                            else if (from != null && to != null) txDate in from..to
+                            else if (from != null) txDate >= from
+                            else txDate <= to!!
+                        }
+
+                        // Category Filter
+                        val matchesCategory = selectedCategory == null || tx.context?.assignedCategory == selectedCategory
+
+                        // Tag Filter
+                        val matchesTags = selectedTags.isEmpty() || tx.tags.any { it.name in selectedTags }
+
+                        // Direction & Movement Filter
+                        val matchesDirection = dir == null || tx.transaction.direction == dir
+                        val matchesMovement = movement == null || tx.transaction.movementType == movement
+                        val matchesExcludeInternal = !excludeInternal || tx.transaction.movementType != "InternalTransfer"
+
+                        // Account Filter
+                        val matchesAccount = accId == null || tx.transaction.accountId == accId
+
+                        matchesSearch && matchesDate && matchesCategory && matchesTags &&
+                        matchesDirection && matchesMovement && matchesExcludeInternal && matchesAccount
+                    }
+                }
+
+                if (transactionsToExport.isEmpty()) {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, "No transactions to export", Toast.LENGTH_SHORT).show()
                     }
@@ -491,7 +575,7 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
                 }
 
                 // 3. Generate CSV
-                val csvData = com.truwrk.efoy.util.CsvExporter.generateCsv(filtered)
+                val csvData = com.truwrk.efoy.util.CsvExporter.generateCsv(transactionsToExport)
 
                 // 4. Save to Cache
                 val fileName = "Efoy_Export_${System.currentTimeMillis()}.csv"
@@ -534,6 +618,11 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
                 }
                 launcher.launch(permissions.toTypedArray())
             }
+        )
+    } else if (showReport) {
+        ReportScreen(
+            transactions = reportTransactions,
+            onBack = { showReport = false }
         )
     } else {
         Scaffold(
@@ -680,6 +769,7 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
                             onEnrich = onEnrich,
                             onSyncTemplates = onSyncTemplates,
                             onExport = onExport,
+                            onViewReport = onViewReport,
                             selectedTransactionIds = selectedTransactionIds,
                             onToggleSelection = { id ->
                                 selectedTransactionIds = if (selectedTransactionIds.contains(id)) {
