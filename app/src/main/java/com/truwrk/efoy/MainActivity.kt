@@ -325,8 +325,11 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
         {
             scope.launch {
                 isRefreshing = true
-                if (dateFrom != null && dateTo != null) {
-                    smsRepository.syncSmsInRange(dateFrom!!, dateTo!!)
+                if (dateFrom != null || dateTo != null) {
+                    smsRepository.syncSmsInRange(
+                        fromTimestamp = dateFrom ?: 0L,
+                        toTimestamp = dateTo ?: System.currentTimeMillis()
+                    )
                 } else {
                     smsRepository.syncRecentSms()
                 }
