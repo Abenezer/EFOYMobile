@@ -55,7 +55,7 @@ class SmsRepository(private val context: Context) {
                 val body = it.getString(bodyIndex)
                 val timestamp = it.getLong(dateIndex)
 
-                val parsedSms = SmsParser.parse(body, sender)
+                val parsedSms = SmsParser.parse(body, sender, timestamp)
                 if (parsedSms != null) {
                     val transaction = Transaction(
                         amount = parsedSms.amount,

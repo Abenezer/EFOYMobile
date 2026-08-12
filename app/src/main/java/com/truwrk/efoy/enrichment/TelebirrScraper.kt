@@ -73,8 +73,4 @@ object TelebirrScraper {
             EnrichmentData(rawJson = html)
         }
     }
-
-    fun isTelebirrUrl(url: String): Boolean {
-        return url.contains("transactioninfo.ethiotelecom.et")
-    }
 }

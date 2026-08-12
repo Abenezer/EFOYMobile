@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "platforms": [
     {
       "name": "CBE",
@@ -58,10 +58,10 @@
       "name": "TELEBIRR",
       "senderRegex": "127",
       "globalExtractors": [
-        { "field": "transactionNumber", "regex": "(?i)transaction number is\\s*(\\w+)" },
-        { "field": "serviceFee", "regex": "(?i)service fee is\\s*ETB\\s*([\\d,]+\\.?\\d*)" },
-        { "field": "vat", "regex": "(?i)VAT on the service fee is ETB\\s*([\\d,]+\\.?\\d*)" },
-        { "field": "balanceAfter", "regex": "(?i)(?:current\\s+)?balance is ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "transactionNumber", "regex": "(?i)transaction\\s+number\\s*(?:is)?\\s*(\\w+)" },
+        { "field": "serviceFee", "regex": "(?i)service\\s+fee\\s+(?:\\(.*?\\)\\s+)?is\\s+ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "vat", "regex": "(?i)VAT\\s+on\\s+the\\s+service\\s+fee\\s+is\\s+ETB\\s*([\\d,]+\\.?\\d*)" },
+        { "field": "balanceAfter", "regex": "(?i)(?:current\\s+(?:Account\\s+)?)?balance\\s+is\\s+ETB\\s*([\\d,]+\\.?\\d*)" },
         { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]+\\s+[\\d:]+)" }
       ],
       "templates": [
@@ -106,6 +106,35 @@
             "reason": 2,
             "destinationAccount": 3
           }
+        },
+        {
+          "transactionType": "ATM Withdrawal",
+          "direction": "OUT",
+          "regex": "(?i)withdraw ETB\\s*([\\d,]+\\.?\\d*) from your telebirr account (.*?) via secret code (\\d+) on .*? using (.*?) ATM",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2,
+            "reason": 4
+          }
+        },
+        {
+          "transactionType": "Fuel Payment",
+          "direction": "OUT",
+          "regex": "(?i)paid\\s+ETB\\s*([\\d,]+\\.?\\d*)\\s+for\\s+fuel\\s+purchased\\s+from\\s+(.*?)\\s+for\\s+plate\\s+number\\s+(.*?)\\s+on",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2,
+            "reason": 3
+          }
+        },
+        {
+          "transactionType": "Airtime Recharge",
+          "direction": "OUT",
+          "regex": "(?i)recharged\\s+ETB\\s*([\\d,]+\\.?\\d*)\\s+airtime\\s+for\\s+(.*?)\\s+on",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2
+          }
         }
       ]
     },
@@ -113,9 +142,9 @@
       "name": "AWASH",
       "senderRegex": "(?i).*AWASH.*",
       "globalExtractors": [
-        { "field": "balanceAfter", "regex": "(?i)(?:available balance is now|updated balance is|Your(?:\\s+Available)?\\s+Balance is|balance now is)\\s+(?:ETB\\s+)?([\\d,.-]+\\d*)" },
+        { "field": "balanceAfter", "regex": "(?i)(?:available\\s+balance\\s+is\\s+now|updated\\s+balance\\s+is|Your(?:\\s+Available)?\\s+Balance\\s+is|balance\\s+now\\s+is)\\s+(?:ETB\\s+)?([\\d,.-]+\\d*)" },
         { "field": "transactionDate", "regex": "(?i)(?:on\\s*:\\s*|Date\\s+|on\\s+)([\\d/\\-]+\\s+[\\d:]+)" },
-        { "field": "transactionNumber", "regex": "(?i)(?:Txn ID|Ref|Transaction ID|Transaction Id)[:\\-]?\\s*(\\d+)" },
+        { "field": "transactionNumber", "regex": "(?i)(?:Txn\\s+ID|Ref|Transaction\\s+ID|Transaction\\s+Id)[:\\-]?\\s*(\\d+)" },
         { "field": "charge", "regex": "(?i)charge[-:]?\\s*([\\d,]+\\.?\\d*)" },
         { "field": "vat", "regex": "(?i)VAT[-:]?\\s*([\\d,]+\\.?\\d*)" },
         { "field": "edrrf", "regex": "(?i)EDRRF\\s*([\\d,]+\\.?\\d*)" },
@@ -224,6 +253,16 @@
           "mapping": {
             "sourceAccount": 1,
             "amount": 2
+          }
+        },
+        {
+          "transactionType": "MPESA Transfer",
+          "direction": "OUT",
+          "regex": "(?i)MPESA\\s+transfer\\s+of\\s+([\\d,]+\\.?\\d*)\\s+ETB\\s+for\\s+(.*?)\\s*,\\s*(.*?)\\s+Ref",
+          "mapping": {
+            "amount": 1,
+            "destinationAccount": 2,
+            "receiverName": 3
           }
         }
       ]

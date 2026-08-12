@@ -34,10 +34,11 @@ class SmsReceiver : BroadcastReceiver() {
 
             Log.d("SmsReceiver", "Received SMS from $sender: $messageBody")
 
-            val parsedSms = SmsParser.parse(messageBody, sender)
+            val timestamp = messages[0].timestampMillis
+            val parsedSms = SmsParser.parse(messageBody, sender, timestamp)
             if (parsedSms != null) {
                 Log.d("SmsReceiver", "TRANSACTION DETECTED: $parsedSms")
-                saveTransaction(context.applicationContext, parsedSms, messageBody, messages[0].timestampMillis)
+                saveTransaction(context.applicationContext, parsedSms, messageBody, timestamp)
             } else {
                 Log.d("SmsReceiver", "Ignored non-transactional message or unknown sender: $sender")
             }

@@ -63,8 +63,4 @@ object AwashScraper {
             EnrichmentData(rawJson = html)
         }
     }
-
-    fun isAwashUrl(url: String): Boolean {
-        return url.contains("awashpay.awashbank.com")
-    }
 }

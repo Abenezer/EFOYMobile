@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.truwrk.efoy.worker.SmsPollingWorker
 import com.truwrk.efoy.sms.SmsParser
 import java.util.concurrent.TimeUnit
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit
 class EfoyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        PDFBoxResourceLoader.init(this)
         SmsParser.initialize(this)
         schedulePolling()
     }

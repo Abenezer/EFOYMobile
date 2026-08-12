@@ -15,22 +15,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -54,10 +59,15 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.truwrk.efoy.data.AccountManager
 import com.truwrk.efoy.data.AppDatabase
+import com.truwrk.efoy.data.Transaction
 import com.truwrk.efoy.data.TransactionContext
+import com.truwrk.efoy.enrichment.CbeScraper
+import com.truwrk.efoy.enrichment.EnrichmentDetector
 import com.truwrk.efoy.enrichment.EnrichmentWorker
 import com.truwrk.efoy.sms.SmsRepository
 import com.truwrk.efoy.sms.SmsTemplateRepository
+import com.truwrk.efoy.ui.components.AddReceiptUrlDialog
+import com.truwrk.efoy.ui.components.ManualTransactionBottomSheet
 import com.truwrk.efoy.ui.screens.OnboardingScreen
 import com.truwrk.efoy.ui.screens.TransactionSummary
 import com.truwrk.efoy.ui.screens.TransactionsScreen
@@ -70,19 +80,40 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private var sharedUrl = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
         enableEdgeToEdge()
         setContent {
             EfoyTheme {
-                MainScreen()
+                MainScreen(sharedUrl = sharedUrl.value, onSharedUrlConsumed = { sharedUrl.value = null })
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sharedText ->
+                sharedUrl.value = extractUrl(sharedText)
+            }
+        }
+    }
+
+    private fun extractUrl(text: String): String? {
+        val urlRegex = """(https?://[^\s]+)""".toRegex()
+        return urlRegex.find(text)?.value
     }
 }
 
 @Composable
-fun MainScreen() {
+fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) {
     val context = LocalContext.current
     val database = remember { AppDatabase.getDatabase(context) }
     val smsRepository = remember { SmsRepository(context) }
@@ -99,6 +130,20 @@ fun MainScreen() {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var selectedTags by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    var showFabMenu by remember { mutableStateOf(false) }
+    var showUrlDialog by remember { mutableStateOf(false) }
+    var showManualSheet by remember { mutableStateOf(false) }
+    var initialUrl by remember { mutableStateOf("") }
+
+    LaunchedEffect(sharedUrl) {
+        if (sharedUrl != null) {
+            initialUrl = sharedUrl
+            selectedTab = 1
+            showUrlDialog = true
+            onSharedUrlConsumed()
+        }
+    }
+
     var isRefreshing by remember { mutableStateOf(false) }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -107,6 +152,10 @@ fun MainScreen() {
     var dateTo by remember { mutableStateOf<Long?>(null) }
 
     var selectedTransactionIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    val activeAccountId = remember(accounts, accountFilter) {
+        if (accountFilter == "ALL") null else accounts.find { it.name == accountFilter }?.id
+    }
 
     val allTransactions by database.transactionDao().getAllTransactionsWithContext()
         .collectAsState(initial = emptyList())
@@ -140,11 +189,9 @@ fun MainScreen() {
         }
     }
 
-    val transactionSummary = remember(allTransactions, selectedTransactionIds, directionFilter, accountFilter, selectedCategory, selectedTags, searchQuery, dateFrom, dateTo, accounts) {
+    val transactionSummary = remember(allTransactions, selectedTransactionIds, directionFilter, accountFilter, selectedCategory, selectedTags, searchQuery, dateFrom, dateTo, accounts, activeAccountId) {
         val isSelectionActive = selectedTransactionIds.isNotEmpty()
         
-        val activeAccountId = if (accountFilter == "ALL") null else accounts.find { it.name == accountFilter }?.id
-
         val sourceList = if (isSelectionActive) {
             allTransactions.filter { it.transaction.id in selectedTransactionIds }
         } else {
@@ -225,13 +272,7 @@ fun MainScreen() {
                 val movement = if (directionFilter == "Transfer") "InternalTransfer" else null
                 val excludeInternal = directionFilter == "In" || directionFilter == "Out"
                 
-                val accId = if (accountFilter == "ALL") {
-                    null
-                } else {
-                    kotlinx.coroutines.runBlocking {
-                        database.accountDao().getAccountByName(accountFilter)
-                    }?.id
-                }
+                val accId = activeAccountId
                 val tagList = if (selectedTags.isEmpty()) null else selectedTags.toList()
                 database.transactionDao().getFilteredTransactionsPagedFull(
                     direction = dir,
@@ -306,6 +347,8 @@ fun MainScreen() {
         { transactionId: Int, category: String?, note: String? ->
             scope.launch {
                 val existingContext = database.transactionDao().getContextForTransaction(transactionId)
+                val transaction = database.transactionDao().getTransactionById(transactionId)
+                
                 val newContext = existingContext?.copy(
                     assignedCategory = category ?: existingContext.assignedCategory,
                     textNote = note ?: existingContext.textNote
@@ -319,6 +362,9 @@ fun MainScreen() {
                 // Trigger robust internal transfer linking if category is set to Transfer
                 if (category == "Transfer") {
                     AccountManager(context, database).linkInternalTransfer(transactionId)
+                } else if (category != null && transaction?.movementType == "InternalTransfer") {
+                    // If category is changed from Transfer to something else, unlink it
+                    AccountManager(context, database).unlinkInternalTransfer(transactionId)
                 }
             }
             Unit
@@ -542,6 +588,43 @@ fun MainScreen() {
                     )
                 }
             },
+            floatingActionButton = {
+                if (selectedTab == 1) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (showFabMenu) {
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    showFabMenu = false
+                                    showUrlDialog = true
+                                },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ) {
+                                Icon(Icons.Default.Link, contentDescription = "From Receipt")
+                            }
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    showFabMenu = false
+                                    showManualSheet = true
+                                },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "Manual")
+                            }
+                        }
+                        FloatingActionButton(
+                            onClick = { showFabMenu = !showFabMenu },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) {
+                            Icon(if (showFabMenu) Icons.Default.Close else Icons.Default.Add, contentDescription = "Add")
+                        }
+                    }
+                }
+            },
             content = { innerPadding: PaddingValues ->
                 Box(
                     modifier = Modifier
@@ -609,6 +692,55 @@ fun MainScreen() {
                             summary = transactionSummary
                         )
                     }
+                }
+
+                if (showUrlDialog) {
+                    AddReceiptUrlDialog(
+                        initialUrl = initialUrl,
+                        onDismiss = { 
+                            showUrlDialog = false
+                            initialUrl = ""
+                        },
+                        onConfirm = { url ->
+                            showUrlDialog = false
+                            initialUrl = ""
+                            val platform = EnrichmentDetector.detectPlatform(url)
+                            if (platform != null) {
+                                scope.launch {
+                                    val transaction = Transaction(
+                                        amount = 0.0,
+                                        direction = "OUT",
+                                        platform = platform,
+                                        receiptUrl = url,
+                                        rawMessage = "Imported from URL: $url",
+                                        timestamp = System.currentTimeMillis()
+                                    )
+                                    val id = database.transactionDao().insertTransaction(transaction).toInt()
+                                    val enrichmentWork = OneTimeWorkRequestBuilder<EnrichmentWorker>()
+                                        .setInputData(workDataOf("transaction_id" to id))
+                                        .build()
+                                    WorkManager.getInstance(context).enqueue(enrichmentWork)
+                                    Toast.makeText(context, "Adding transaction and fetching details...", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                Toast.makeText(context, "Unsupported platform URL", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                }
+
+                if (showManualSheet) {
+                    ManualTransactionBottomSheet(
+                        accounts = accounts,
+                        onDismiss = { showManualSheet = false },
+                        onSave = { transaction ->
+                            showManualSheet = false
+                            scope.launch {
+                                database.transactionDao().insertTransaction(transaction)
+                                Toast.makeText(context, "Transaction saved manually", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
                 }
             }
         )

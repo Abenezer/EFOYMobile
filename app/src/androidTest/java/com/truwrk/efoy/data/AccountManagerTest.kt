@@ -126,4 +126,39 @@ class AccountManagerTest {
         assertEquals("InternalTransfer", updatedIn?.movementType)
         assertEquals(id1, updatedIn?.counterpartyAccountId)
     }
+
+    @Test
+    fun testRobustCrossPlatformTransferDetection() = runBlocking {
+        val cbeId = accountDao.insertAccount(Account(platform = "CBE", name = "My CBE", accountNumber = "1000")).toInt()
+        val teleId = accountDao.insertAccount(Account(platform = "TELEBIRR", name = "My Tele", accountNumber = "0911")).toInt()
+
+        val now = System.currentTimeMillis()
+
+        // CBE SMS: "transferred 1000 ETB to Telebirr (0911...)"
+        val txOut = Transaction(
+            accountId = cbeId, amount = 1000.0, direction = "OUT", platform = "CBE",
+            sourceAccount = "1000", destinationAccount = "Telebirr (0911...)",
+            rawMessage = "transferred 1000 ETB to Telebirr (0911...)", timestamp = now
+        )
+        val txIdOut = transactionDao.insertTransaction(txOut).toInt()
+
+        // Telebirr SMS: "received 1000 ETB from CBE"
+        val txIn = Transaction(
+            accountId = teleId, amount = 1000.0, direction = "IN", platform = "TELEBIRR",
+            sourceAccount = "CBE", destinationAccount = "0911",
+            rawMessage = "received 1000 ETB from CBE", timestamp = now + 5000
+        )
+        val txIdIn = transactionDao.insertTransaction(txIn).toInt()
+
+        // Run detection on CBE transaction
+        accountManager.matchAndLinkTransaction(txIdOut)
+
+        val updatedOut = transactionDao.getTransactionById(txIdOut)
+        assertEquals("InternalTransfer", updatedOut?.movementType)
+        assertEquals(teleId, updatedOut?.counterpartyAccountId)
+
+        val updatedIn = transactionDao.getTransactionById(txIdIn)
+        assertEquals("InternalTransfer", updatedIn?.movementType)
+        assertEquals(cbeId, updatedIn?.counterpartyAccountId)
+    }
 }

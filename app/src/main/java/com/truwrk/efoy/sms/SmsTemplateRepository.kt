@@ -3,10 +3,10 @@ package com.truwrk.efoy.sms
 import android.content.Context
 import android.util.Log
 import com.truwrk.efoy.data.AppDatabase
+import com.truwrk.efoy.util.NetworkClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import okhttp3.Request
 
 class SmsTemplateRepository(private val context: Context) {
@@ -16,7 +16,7 @@ class SmsTemplateRepository(private val context: Context) {
 
     private val database = AppDatabase.getDatabase(context)
     private val dao = database.smsTemplateDao()
-    private val client = OkHttpClient()
+    private val client = NetworkClient.client
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     companion object {

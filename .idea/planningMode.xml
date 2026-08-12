@@ -3,14 +3,19 @@
   <component name="PlanningModeManager">
     <option name="approvalStates">
       <map>
+        <entry key="0d515bfe-f000-4058-ba99-10ed90728e6e" value="false" />
         <entry key="13063a40-3ed2-451f-80a3-963e4d6db7dd" value="false" />
         <entry key="20260717-003637-8821f175-4f6a-4817-98df-1282bc5876d6" value="true" />
         <entry key="20260717-192128-b8f7f2a7-9a82-43e4-8aa7-5d32621f959b" value="true" />
         <entry key="20260720-015326-c89d2188-ac34-4f63-8be3-4e42a354548b" value="true" />
         <entry key="20260720-130848-0f1ff4ea-e913-4dbf-890f-8b95dcd31955" value="true" />
         <entry key="52e1c4b9-5284-45b9-97f9-d22c0f2bd364" value="false" />
+        <entry key="5eb0a3d7-8e05-43f9-867d-09454e65d77d" value="false" />
         <entry key="7ba775be-a5e5-4fe7-acd0-9edbc8864e01" value="false" />
         <entry key="a1314d36-8667-4755-9242-19479f9b5057" value="false" />
+        <entry key="e471778a-c97e-496f-8b15-c3d194178e15" value="false" />
+        <entry key="ebbfd785-2559-4eef-b69b-c6d3dd7b992c" value="false" />
+        <entry key="efec5f1e-d600-4f3b-a2b9-ccf69da73383" value="false" />
       </map>
     </option>
   </component>

@@ -44,13 +44,13 @@ object SmsParser {
         SmsTemplateLoader.injectConfig(config)
     }
 
-    fun parse(message: String, sender: String): ParsedSms? {
+    fun parse(message: String, sender: String, timestamp: Long): ParsedSms? {
         val config = SmsTemplateLoader.config ?: return null
 
         return try {
             for (platform in config.platforms) {
                 if (Regex(platform.senderRegex).matches(sender)) {
-                    return parsePlatform(message, platform)
+                    return parsePlatform(message, platform, timestamp)
                 }
             }
             null
@@ -60,11 +60,11 @@ object SmsParser {
         }
     }
 
-    private fun parsePlatform(message: String, platform: PlatformConfig): ParsedSms? {
+    private fun parsePlatform(message: String, platform: PlatformConfig, timestamp: Long): ParsedSms? {
         for (template in platform.templates) {
             val match = Regex(template.regex).find(message)
             if (match != null) {
-                return extractData(message, platform, template, match)
+                return extractData(message, platform, template, match, timestamp)
             }
         }
         return null
@@ -74,7 +74,8 @@ object SmsParser {
         message: String,
         platform: PlatformConfig,
         template: TemplateConfig,
-        match: MatchResult
+        match: MatchResult,
+        timestamp: Long
     ): ParsedSms {
         val values = mutableMapOf<String, String?>()
         
@@ -139,6 +140,13 @@ object SmsParser {
         // Apply post-processing strategies
         template.postProcess.forEach { strategy ->
             result = applyPostProcess(result, strategy, values)
+        }
+
+        // Generate synthetic transaction number if both ID and URL are missing
+        if (result.transactionNumber == null && result.receiptUrl == null) {
+            val keySource = "${result.platform}|${result.amount}|${result.balanceAfter ?: ""}|${result.transactionDate ?: timestamp}|${result.sourceAccount ?: ""}|${result.destinationAccount ?: ""}"
+            val hash = keySource.hashCode().toString(16).uppercase()
+            result = result.copy(transactionNumber = "SYN-$hash")
         }
 
         return result

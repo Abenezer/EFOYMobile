@@ -78,7 +78,7 @@ class TelebirrScraperTest {
 
     @Test
     fun testIsTelebirrUrl() {
-        assertTrue(TelebirrScraper.isTelebirrUrl("https://transactioninfo.ethiotelecom.et/receipt/DGF1VAFUJV"))
-        assertFalse(TelebirrScraper.isTelebirrUrl("https://mb.cbe.com.et/api/v1/"))
+        assertTrue(EnrichmentDetector.isTelebirrUrl("https://transactioninfo.ethiotelecom.et/receipt/DGF1VAFUJV"))
+        assertFalse(EnrichmentDetector.isTelebirrUrl("https://mb.cbe.com.et/api/v1/"))
     }
 }

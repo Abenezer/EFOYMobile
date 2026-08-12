@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
+import com.truwrk.efoy.data.AccountManager
 import com.truwrk.efoy.data.AppDatabase
 import com.truwrk.efoy.data.TransactionContext
 import kotlinx.coroutines.CoroutineScope
@@ -40,10 +41,10 @@ class TransactionActionReceiver : BroadcastReceiver() {
                             }
 
                             if (fullCategory != null) {
-                                saveContext(database, transactionId, fullCategory, null)
+                                saveContext(database, transactionId, fullCategory, null, context)
                             } else {
                                 // It's a text note
-                                saveContext(database, transactionId, null, input)
+                                saveContext(database, transactionId, null, input, context)
                             }
                         }
 
@@ -54,9 +55,11 @@ class TransactionActionReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun saveContext(database: AppDatabase, transactionId: Int, category: String?, note: String?) {
+    private suspend fun saveContext(database: AppDatabase, transactionId: Int, category: String?, note: String?, context: Context) {
         val transactionDao = database.transactionDao()
         val existingContext = transactionDao.getContextForTransaction(transactionId)
+        val transaction = transactionDao.getTransactionById(transactionId)
+
         val newContext = existingContext?.copy(
             assignedCategory = category ?: existingContext.assignedCategory,
             textNote = note ?: existingContext.textNote
@@ -66,6 +69,13 @@ class TransactionActionReceiver : BroadcastReceiver() {
             textNote = note
         )
         transactionDao.insertTransactionContext(newContext)
+
+        // Sync internal transfer state based on category
+        if (category == "Transfer") {
+            AccountManager(context, database).linkInternalTransfer(transactionId)
+        } else if (category != null && transaction?.movementType == "InternalTransfer") {
+            AccountManager(context, database).unlinkInternalTransfer(transactionId)
+        }
     }
 
     private fun dismissNotification(context: Context, transactionId: Int) {

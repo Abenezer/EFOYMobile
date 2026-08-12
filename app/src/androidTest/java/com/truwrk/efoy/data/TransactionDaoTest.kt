@@ -62,7 +62,9 @@ class TransactionDaoTest {
             movType = null,
             excludeInternalTransfers = false,
             tagNames = tagList,
-            hasTagFilter = true
+            hasTagFilter = true,
+            dateFrom = null,
+            dateTo = null
         )
 
         val result = pagingSource.load(
@@ -107,7 +109,8 @@ class TransactionDaoTest {
         // Filter by TagA only
         val pagingSourceA = transactionDao.getFilteredTransactionsPagedFull(
             direction = null, accountId = null, category = null, movType = null,
-            excludeInternalTransfers = false, tagNames = listOf("TagA"), hasTagFilter = true
+            excludeInternalTransfers = false, tagNames = listOf("TagA"), hasTagFilter = true,
+            dateFrom = null, dateTo = null
         )
         val resultA = pagingSourceA.load(PagingSource.LoadParams.Refresh(null, 10, false))
         assertEquals(1, (resultA as PagingSource.LoadResult.Page).data.size)
@@ -116,7 +119,8 @@ class TransactionDaoTest {
         // Filter by TagB only
         val pagingSourceB = transactionDao.getFilteredTransactionsPagedFull(
             direction = null, accountId = null, category = null, movType = null,
-            excludeInternalTransfers = false, tagNames = listOf("TagB"), hasTagFilter = true
+            excludeInternalTransfers = false, tagNames = listOf("TagB"), hasTagFilter = true,
+            dateFrom = null, dateTo = null
         )
         val resultB = pagingSourceB.load(PagingSource.LoadParams.Refresh(null, 10, false))
         assertEquals(1, (resultB as PagingSource.LoadResult.Page).data.size)

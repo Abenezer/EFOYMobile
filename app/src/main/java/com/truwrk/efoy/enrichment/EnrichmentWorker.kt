@@ -4,9 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.truwrk.efoy.data.AppDatabase
-import okhttp3.OkHttpClient
+import com.truwrk.efoy.util.NetworkClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 class EnrichmentWorker(
@@ -14,24 +15,23 @@ class EnrichmentWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(context, workerParams) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val transactionId = inputData.getInt("transaction_id", -1)
-        if (transactionId == -1) return Result.failure()
+        if (transactionId == -1) return@withContext Result.failure()
 
         val database = AppDatabase.getDatabase(applicationContext)
         val transactionDao = database.transactionDao()
-        val transaction = transactionDao.getTransactionById(transactionId) ?: return Result.failure()
+        val transaction = transactionDao.getTransactionById(transactionId) ?: return@withContext Result.failure()
 
-        val receiptUrl = transaction.receiptUrl ?: return Result.success()
-        val isAwash = AwashScraper.isAwashUrl(receiptUrl)
-        val isTelebirr = TelebirrScraper.isTelebirrUrl(receiptUrl)
-        val apiUrl = if (isAwash || isTelebirr) receiptUrl else CbeScraper.getApiUrlFromReceiptUrl(receiptUrl) ?: return Result.success()
+        val receiptUrl = transaction.receiptUrl ?: return@withContext Result.success()
+        val platform = EnrichmentDetector.detectPlatform(receiptUrl) ?: return@withContext Result.success()
+        val apiUrl = EnrichmentDetector.getApiUrl(receiptUrl, platform) ?: return@withContext Result.success()
+        
+        val isAwash = platform == "AWASH"
+        val isTelebirr = platform == "TELEBIRR"
 
-        // Initialize PDFBox
-        PDFBoxResourceLoader.init(applicationContext)
-
-        return try {
-            val client = OkHttpClient()
+        try {
+            val client = NetworkClient.client
             val requestBuilder = Request.Builder()
                 .url(apiUrl)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7")
@@ -100,7 +100,7 @@ class EnrichmentWorker(
                     if (existingTx != null && existingTx.id != transactionId) {
                         Log.d("EnrichmentWorker", "Duplicate transaction found. Deleting current entry.")
                         transactionDao.deleteTransactionById(transactionId)
-                        return Result.success()
+                        return@withContext Result.success()
                     }
 
                     val updatedTransaction = transaction.copy(

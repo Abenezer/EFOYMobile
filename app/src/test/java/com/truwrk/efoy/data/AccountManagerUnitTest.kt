@@ -221,4 +221,58 @@ class AccountManagerUnitTest {
         ))
         verify(transactionDao, org.mockito.Mockito.times(2)).insertTransactionContext(any())
     }
+
+    @Test
+    fun testUnlinkInternalTransfer() = runBlocking {
+        val id1 = 101
+        val id2 = 102
+        val accId1 = 1
+        val accId2 = 2
+
+        val tx1 = Transaction(
+            id = id1,
+            accountId = accId1,
+            amount = 500.0,
+            direction = "OUT",
+            platform = "CBE",
+            rawMessage = "Msg 1",
+            timestamp = 1000,
+            movementType = "InternalTransfer",
+            counterpartyAccountId = id2
+        )
+
+        val tx2 = Transaction(
+            id = id2,
+            accountId = accId2,
+            amount = 500.0,
+            direction = "IN",
+            platform = "TELEBIRR",
+            rawMessage = "Msg 2",
+            timestamp = 1100,
+            movementType = "InternalTransfer",
+            counterpartyAccountId = id1
+        )
+
+        whenever(transactionDao.getTransactionById(id1)).doReturn(tx1)
+        whenever(transactionDao.getTransactionById(id2)).doReturn(tx2)
+        whenever(transactionDao.getContextForTransaction(id2)).doReturn(TransactionContext(transactionId = id2, assignedCategory = "Transfer"))
+
+        // Unlink tx1
+        accountManager.unlinkInternalTransfer(id1)
+
+        // Verify tx1 updated to nulls
+        verify(transactionDao).updateTransaction(tx1.copy(
+            movementType = null,
+            counterpartyAccountId = null
+        ))
+
+        // Verify matching leg tx2 also updated to nulls
+        verify(transactionDao).updateTransaction(tx2.copy(
+            movementType = null,
+            counterpartyAccountId = null
+        ))
+
+        // Verify category for tx2 was cleared
+        verify(transactionDao).insertTransactionContext(TransactionContext(transactionId = id2, assignedCategory = null))
+    }
 }
