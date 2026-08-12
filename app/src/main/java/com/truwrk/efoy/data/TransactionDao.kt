@@ -50,7 +50,7 @@ interface TransactionDao {
         AND (:movType IS NULL OR movementType = :movType)
         AND (:excludeInternalTransfers = 0 OR movementType != 'InternalTransfer' OR movementType IS NULL)
         AND (:dateFrom IS NULL OR COALESCE(transactionDate, timestamp) >= :dateFrom)
-        AND (:dateTo IS NULL OR COALESCE(transactionDate, timestamp) <= :dateTo)
+        AND (:dateTo IS NULL OR COALESCE(transactionDate, timestamp) < :dateTo)
         AND (:hasTagFilter = 0 OR transactions.id IN (
             SELECT transactionId FROM transaction_tag_cross_ref 
             JOIN tags ON tags.id = transaction_tag_cross_ref.tagId 

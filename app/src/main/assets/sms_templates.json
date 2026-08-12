@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 7,
   "platforms": [
     {
       "name": "CBE",
@@ -300,11 +300,22 @@
       "name": "BERHAN",
       "senderRegex": "(?i).*Berhan.*",
       "globalExtractors": [
-        { "field": "balanceAfter", "regex": "(?i)(?:Bal\\.|Balance is)\\s+ETB\\s*([\\d,]+\\.?\\d*)" },
-        { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]{8,10}|\\d{2}-\\w{3}-\\d{4})" },
-        { "field": "transactionNumber", "regex": "(?i)(?:Ref\\.|Reference is)\\s+([A-Z0-9]+)" }
+        { "field": "balanceAfter", "regex": "(?i)(?:Bal\\.|Balance is|available\\s+balance\\s+is)\\s+(?:ETB\\s*)?([\\d,]+\\.?\\d*)" },
+        { "field": "transactionDate", "regex": "(?i)(?:on\\s+|\\.\\s*|Date:)\\s*([\\d/\\-]{8,10}|\\d{1,2}-[A-Z]{3}-\\d{2,4}(?:\\s+[\\d:]{5,8})?)" },
+        { "field": "transactionNumber", "regex": "(?i)(?:Ref\\.|Reference is|Reference No\\. is:|Ref[:])\\s*([A-Z0-9]+)" }
       ],
       "templates": [
+        {
+          "transactionType": "Transfer",
+          "direction": "OUT",
+          "regex": "(?i)transferred ETB\\s*([\\d,]+\\.?\\d*) from your account (.*?) to (.*?) number (.*?)(?=\\.|\\s+Reference)",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2,
+            "reason": 3,
+            "destinationAccount": 4
+          }
+        },
         {
           "transactionType": "Debit",
           "direction": "OUT",
@@ -341,13 +352,24 @@
       "name": "AHADU",
       "senderRegex": "(?i).*Ahadu.*",
       "globalExtractors": [
-        { "field": "balanceAfter", "regex": "(?i)(?:available|current) balance is\\s+(?:ETB\\s+)?([\\d,]+\\.?\\d*)" },
-        { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]+\\s+[\\d:]+|[\\d/\\-]{8,10})" },
-        { "field": "transactionNumber", "regex": "(?i)(?:transaction reference|Transaction ID:)\\s*(\\w+)" },
+        { "field": "balanceAfter", "regex": "(?i)(?:available|current|Available|Your\\s+Available)\\s+balance\\s+is\\s+(?:ETB\\s+)?([\\d,]+\\.?\\d*)" },
+        { "field": "transactionDate", "regex": "(?i)on\\s+([\\d/\\-]{8,10}(?:\\s+[\\d:]{5,8})?|\\d{1,2}-[A-Z]{3}-\\d{2,4}(?:\\s+[\\d:]{5,8})?)" },
+        { "field": "transactionNumber", "regex": "(?i)(?:transaction reference|Transaction ID:|reference number)\\s*[:]?\\s*(\\w+)" },
         { "field": "serviceFee", "regex": "(?i)Service charge (?:and VAT\\(15%\\))? of ETB\\s*([\\d,]+\\.?\\d*)" },
         { "field": "vat", "regex": "(?i)VAT\\(15%\\) of ETB\\s*([\\d,]+\\.?\\d*)" }
       ],
       "templates": [
+        {
+          "transactionType": "Transfer",
+          "direction": "OUT",
+          "regex": "(?i)made a transfer of ETB\\s*([\\d,]+\\.?\\d*)\\.?\\s+.*?from account number (.*?) to (.*?) of (.*?)(?=\\s+with|\\.)",
+          "mapping": {
+            "amount": 1,
+            "sourceAccount": 2,
+            "reason": 3,
+            "destinationAccount": 4
+          }
+        },
         {
           "transactionType": "Credit",
           "direction": "IN",

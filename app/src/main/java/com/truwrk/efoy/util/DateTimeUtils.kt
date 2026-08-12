@@ -7,12 +7,19 @@ object DateTimeUtils {
     private val DISPLAY_FORMAT = SimpleDateFormat("EEE MMM dd, HH:mm", Locale.getDefault())
 
     private val PARSE_FORMATS = listOf(
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") },
-        SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US),
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US),
-        SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US),
-        SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.US),
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC"); isLenient = false },
+        SimpleDateFormat("yyyy-MM-dd hh:mm:ss a", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd/MM/yyyy", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd-MM-yyyy", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd-MMM-yyyy HH:mm:ss", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd-MMM-yyyy", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd/MMM/yyyy", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd-MMM-yy", Locale.US).apply { isLenient = false },
+        SimpleDateFormat("dd/MMM/yy", Locale.US).apply { isLenient = false }
     )
 
     fun formatToShort(dateStr: String?): String? {
@@ -40,7 +47,16 @@ object DateTimeUtils {
             try {
                 val date = format.parse(dateStr)
                 if (date != null) {
-                    return date.time
+                    val calendar = Calendar.getInstance()
+                    calendar.time = date
+                    
+                    // Fix 2-digit years if they are parsed into the very distant past (like A.D. 26)
+                    // We assume any transaction in this app is in the 21st century (2000-2099)
+                    if (calendar.get(Calendar.YEAR) < 100) {
+                        calendar.set(Calendar.YEAR, 2000 + calendar.get(Calendar.YEAR))
+                    }
+                    
+                    return calendar.timeInMillis
                 }
             } catch (e: Exception) {
                 // Continue

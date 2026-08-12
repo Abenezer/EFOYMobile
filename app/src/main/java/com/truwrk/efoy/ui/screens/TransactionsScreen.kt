@@ -255,7 +255,9 @@ fun TransactionsScreen(
                     onEnrich = onEnrich,
                     selectedTransactionIds = selectedTransactionIds,
                     onToggleSelection = onToggleSelection,
-                    onEditTransaction = { selectedTransactionForEdit = it }
+                    onEditTransaction = { selectedTransactionForEdit = it },
+                    dateFrom = dateFrom,
+                    dateTo = dateTo
                 )
             }
         }
@@ -856,7 +858,9 @@ fun TransactionList(
     onEnrich: (Int) -> Unit,
     selectedTransactionIds: Set<Int>,
     onToggleSelection: (Int) -> Unit,
-    onEditTransaction: (TransactionWithContext) -> Unit
+    onEditTransaction: (TransactionWithContext) -> Unit,
+    dateFrom: Long? = null,
+    dateTo: Long? = null
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -865,7 +869,10 @@ fun TransactionList(
     ) {
         if (transactions.itemCount == 0 && transactions.loadState.refresh is LoadState.NotLoading) {
             item {
-                EmptyState(onRefresh = onRefresh)
+                EmptyState(
+                    onRefresh = onRefresh,
+                    hasRange = dateFrom != null || dateTo != null
+                )
             }
         } else {
             items(
@@ -925,7 +932,7 @@ fun TransactionList(
 }
 
 @Composable
-private fun EmptyState(onRefresh: () -> Unit) {
+private fun EmptyState(onRefresh: () -> Unit, hasRange: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -949,13 +956,13 @@ private fun EmptyState(onRefresh: () -> Unit) {
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "No transactions yet",
+            text = if (hasRange) "No transactions in this period" else "No transactions yet",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Sync your accounts to see your transactions here",
+            text = if (hasRange) "Sync to fetch transactions for the selected dates" else "Sync your accounts to see your transactions here",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline
         )
@@ -967,7 +974,7 @@ private fun EmptyState(onRefresh: () -> Unit) {
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Get Transactions")
+            Text(if (hasRange) "Fetch for Range" else "Get Transactions")
         }
     }
 }

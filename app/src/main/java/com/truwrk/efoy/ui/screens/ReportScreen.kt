@@ -1,5 +1,6 @@
 package com.truwrk.efoy.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,18 +10,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.truwrk.efoy.data.TransactionWithContext
+import com.truwrk.efoy.ui.theme.HeaderBackground
 import com.truwrk.efoy.util.DateTimeUtils
+import com.truwrk.efoy.util.PdfExporter
 import com.truwrk.efoy.util.StringUtils.formatAmount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,6 +36,9 @@ fun ReportScreen(
     transactions: List<TransactionWithContext>,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    
     val groupedTransactions = remember(transactions) {
         transactions.groupBy { tx ->
             tx.tags.firstOrNull()?.name ?: tx.context?.assignedCategory ?: "Uncategorized"
@@ -40,15 +51,44 @@ fun ReportScreen(
         }
     }
 
+    fun sharePdf() {
+        scope.launch(Dispatchers.IO) {
+            val file = PdfExporter.generatePdf(context, transactions, expandedStates.toMap())
+            if (file != null) {
+                val contentUri = androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file
+                )
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/pdf"
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                withContext(Dispatchers.Main) {
+                    context.startActivity(Intent.createChooser(shareIntent, "Share Report PDF"))
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Transaction Report") },
+                title = { Text("Transaction Report", color = Color.White) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
-                }
+                },
+                actions = {
+                    IconButton(onClick = { sharePdf() }) {
+                        Icon(Icons.Default.Share, contentDescription = "Share PDF", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = HeaderBackground
+                )
             )
         }
     ) { padding ->
@@ -100,27 +140,28 @@ private fun ReportTableHeader() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(vertical = 8.dp),
+            .background(HeaderBackground)
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TableHeaderCell("Tag / Category", weight = 1.5f)
-        TableHeaderCell("Date", weight = 1.2f)
-        TableHeaderCell("Description / Note", weight = 2f)
-        TableHeaderCell("Platform", weight = 1f)
-        TableHeaderCell("Debit (In)", weight = 1.2f)
-        TableHeaderCell("Credit (Out)", weight = 1.2f)
+        TableHeaderCell("Tag / Category", weight = 1.5f, color = Color.White)
+        TableHeaderCell("Date", weight = 1.2f, color = Color.White)
+        TableHeaderCell("Description / Note", weight = 2f, color = Color.White)
+        TableHeaderCell("Platform", weight = 1f, color = Color.White)
+        TableHeaderCell("Debit (In)", weight = 1.2f, color = Color.White)
+        TableHeaderCell("Credit (Out)", weight = 1.2f, color = Color.White)
     }
 }
 
 @Composable
-private fun RowScope.TableHeaderCell(text: String, weight: Float) {
+private fun RowScope.TableHeaderCell(text: String, weight: Float, color: Color = Color.Unspecified) {
     Text(
         text = text,
         modifier = Modifier.weight(weight).padding(horizontal = 4.dp),
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Start
+        textAlign = TextAlign.Start,
+        color = color
     )
 }
 
@@ -226,22 +267,22 @@ private fun ReportGrandTotal(transactions: List<TransactionWithContext>) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                .padding(vertical = 8.dp),
+                .background(HeaderBackground.copy(alpha = 0.8f))
+                .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TableCell("TOTAL", weight = 1.5f, fontWeight = FontWeight.ExtraBold)
+            TableCell("TOTAL", weight = 1.5f, fontWeight = FontWeight.ExtraBold, color = Color.White)
             TableCell("", weight = 1.2f)
             TableCell("", weight = 2f)
             TableCell("", weight = 1f)
-            TableCell(formatAmount(totalDebit), weight = 1.2f, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End)
-            TableCell(formatAmount(totalCredit), weight = 1.2f, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End)
+            TableCell(formatAmount(totalDebit), weight = 1.2f, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End, color = Color.White)
+            TableCell(formatAmount(totalCredit), weight = 1.2f, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End, color = Color.White)
         }
         
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TableCell("NET BALANCE", weight = 1.5f, fontWeight = FontWeight.ExtraBold)
@@ -254,7 +295,7 @@ private fun ReportGrandTotal(transactions: List<TransactionWithContext>) {
                 weight = 1.2f,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.End,
-                color = if (netBalance >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                color = if (netBalance >= 0) HeaderBackground else MaterialTheme.colorScheme.error
             )
         }
     }

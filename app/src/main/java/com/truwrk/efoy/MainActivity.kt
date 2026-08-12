@@ -288,7 +288,7 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
                     tagNames = tagList,
                     hasTagFilter = !tagList.isNullOrEmpty(),
                     dateFrom = dateFrom,
-                    dateTo = dateTo
+                    dateTo = dateTo?.let { it + 86400000 }
                 )
             }
         )
@@ -321,11 +321,15 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
         hasPermissions = permissions.values.all { it }
     }
 
-    val onRefresh = remember(smsRepository, scope) {
+    val onRefresh = remember(smsRepository, scope, dateFrom, dateTo) {
         {
             scope.launch {
                 isRefreshing = true
-                smsRepository.syncRecentSms()
+                if (dateFrom != null && dateTo != null) {
+                    smsRepository.syncSmsInRange(dateFrom!!, dateTo!!)
+                } else {
+                    smsRepository.syncRecentSms()
+                }
                 isRefreshing = false
                 transactions.refresh()
             }
@@ -333,14 +337,14 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
         }
     }
 
-    val onLoadMore = remember(transactions, scope, smsRepository) {
+    val onLoadMore = remember(transactions, scope, smsRepository, dateFrom) {
         {
             scope.launch {
                 // Find the last transaction in the paged list to get its timestamp
                 val lastItem = if (transactions.itemCount > 0) transactions[transactions.itemCount - 1] else null
                 val lastTimestamp = lastItem?.transaction?.timestamp
                 if (lastTimestamp != null) {
-                    smsRepository.loadMoreSms(beforeTimestamp = lastTimestamp)
+                    smsRepository.loadMoreSms(beforeTimestamp = lastTimestamp, afterTimestamp = dateFrom)
                     // Room will automatically invalidate the PagingSource and refresh the list
                 }
             }
