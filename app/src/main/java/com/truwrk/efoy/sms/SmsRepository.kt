@@ -27,6 +27,10 @@ class SmsRepository(private val context: Context) {
         return fetchAndSaveSms(beforeTimestamp = beforeTimestamp, afterTimestamp = afterTimestamp, limit = limit)
     }
 
+    suspend fun loadNewerSms(afterTimestamp: Long, beforeTimestamp: Long? = null, limit: Int = 20): List<Long> {
+        return fetchAndSaveSms(afterTimestamp = afterTimestamp, beforeTimestamp = beforeTimestamp, limit = limit)
+    }
+
     private suspend fun fetchAndSaveSms(
         beforeTimestamp: Long? = null,
         afterTimestamp: Long? = null,

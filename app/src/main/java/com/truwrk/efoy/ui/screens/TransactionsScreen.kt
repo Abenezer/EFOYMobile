@@ -145,6 +145,7 @@ fun TransactionsScreen(
     onTagsFilterChange: (Set<String>) -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
+    onLoadNewer: () -> Unit = {},
     onSaveContext: (Int, String?, String?) -> Unit,
     onUpdateTags: (Int, List<String>) -> Unit,
     allTags: List<Tag>,
@@ -169,6 +170,15 @@ fun TransactionsScreen(
             .distinctUntilChanged()
             .collect {
                 onLoadMore()
+            }
+    }
+
+    LaunchedEffect(transactions.loadState) {
+        snapshotFlow { transactions.loadState.prepend }
+            .filter { it is LoadState.NotLoading && it.endOfPaginationReached }
+            .distinctUntilChanged()
+            .collect {
+                onLoadNewer()
             }
     }
 

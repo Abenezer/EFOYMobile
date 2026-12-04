@@ -340,7 +340,7 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
         }
     }
 
-    val onLoadMore = remember(transactions, scope, smsRepository, dateFrom) {
+    val onLoadMore = remember(transactions, scope, smsRepository, dateFrom, dateTo) {
         {
             scope.launch {
                 // Find the last transaction in the paged list to get its timestamp
@@ -348,7 +348,23 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
                 val lastTimestamp = lastItem?.transaction?.timestamp
                 if (lastTimestamp != null) {
                     smsRepository.loadMoreSms(beforeTimestamp = lastTimestamp, afterTimestamp = dateFrom)
-                    // Room will automatically invalidate the PagingSource and refresh the list
+                }
+            }
+            Unit
+        }
+    }
+
+    val onLoadNewer = remember(transactions, scope, smsRepository, dateTo) {
+        {
+            scope.launch {
+                // Find the first transaction in the paged list to get its timestamp
+                val firstItem = if (transactions.itemCount > 0) transactions[0] else null
+                val firstTimestamp = firstItem?.transaction?.timestamp
+                if (firstTimestamp != null) {
+                    smsRepository.loadNewerSms(
+                        afterTimestamp = firstTimestamp,
+                        beforeTimestamp = dateTo?.let { it + 86400000 }
+                    )
                 }
             }
             Unit
@@ -770,6 +786,7 @@ fun MainScreen(sharedUrl: String? = null, onSharedUrlConsumed: () -> Unit = {}) 
                             onTagsFilterChange = { selectedTags = it },
                             onRefresh = onRefresh,
                             onLoadMore = onLoadMore,
+                            onLoadNewer = onLoadNewer,
                             onSaveContext = onSaveContext,
                             onUpdateTags = onUpdateTags,
                             allTags = allTags,
