@@ -13,3 +13,14 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Android build outputs & binaries
+*.apk
+*.ap_
+*.aab
+*.dex
+*.aar
+*.dm
+/app/release/
+/release/
+/app/build/
